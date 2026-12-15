@@ -42,3 +42,26 @@ export const COMMAND_DEFINITIONS = [
         ),
     ),
 ];
+
+// Message commands use the same canonical names as slash commands. Add aliases
+// here when one command should respond to additional words.
+export const MESSAGE_COMMANDS = [
+  { name: "start", aliases: [] },
+  { name: "profile", aliases: [] },
+  { name: "mine", aliases: [] },
+  { name: "inventory", aliases: [] },
+  { name: "sell", aliases: [] },
+  { name: "shop", aliases: [] },
+  { name: "leaderboard", aliases: [] },
+] as const;
+
+export const MESSAGE_COMMAND_PREFIX = "!";
+
+export function findMessageCommand(input: string) {
+  const [name, ...args] = input.trim().split(/\s+/);
+  if (!name) return null;
+  const command = MESSAGE_COMMANDS.find(
+    (candidate) => candidate.name === name.toLowerCase() || (candidate.aliases as readonly string[]).includes(name.toLowerCase()),
+  );
+  return command ? { name: command.name, args } : null;
+}

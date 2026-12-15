@@ -6,6 +6,7 @@ import {
   GatewayIntentBits,
   type Interaction,
   type InteractionReplyOptions,
+  type Message,
   MessageFlags,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
@@ -22,7 +23,7 @@ import {
   type PlayerProfile,
 } from "@tycoon/shared";
 import { BotApiClient, BotApiError } from "./api-client";
-import { COMMAND_DEFINITIONS } from "./commands";
+import { COMMAND_DEFINITIONS, findMessageCommand, MESSAGE_COMMAND_PREFIX } from "./commands";
 import { loadConfig, type BotConfig } from "./env";
 import { EmojiCache } from "./emoji";
 
@@ -44,7 +45,9 @@ async function main(): Promise<void> {
 
   const api = new BotApiClient(config.apiUrl, config.apiSecret);
   const emoji = new EmojiCache(config.token, config.applicationId);
-  const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+  const client = new Client({
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+  });
 
   let connected = false;
   let commandsRegistered = 0;
@@ -331,6 +334,86 @@ async function main(): Promise<void> {
     await sendSafe(interaction, "That command does not exist.", true);
   }
 
+  async function handleMessageCommand(message: Message): Promise<void> {
+    if (message.author.bot || !message.content.startsWith(MESSAGE_COMMAND_PREFIX)) return;
+    const command = findMessageCommand(message.content.slice(MESSAGE_COMMAND_PREFIX.length));
+    if (!command) return;
+
+    const identity = {
+      discordId: message.author.id,
+      username: message.author.username,
+      displayName: message.author.globalName ?? message.author.username,
+    };
+    const reply = (content: string) => message.reply({ content });
+    const name = command.name;
+
+    if (name === "start") {
+      const { profile, created } = await api.startPlayer(identity);
+      await reply(`${created ? "Welcome to AlTycoon!" : "Welcome back!"} Balance: **$${profile.money}**, level **${profile.level}**. Use \`!mine\` to keep going.`);
+    } else if (name === "profile") {
+      const profile = await api.getProfile(identity.discordId);
+      const pickaxe = profile.currentEquipment?.name ?? "None";
+      await reply(`**${profile.displayName || profile.username || "Miner profile"}**\nMoney: **$${profile.money}** · Level: **${profile.level}** · XP: **${profile.xp}/${profile.xpToNext}** · Pickaxe: **${pickaxe}** · Mined: **${profile.stats.totalMined}**`);
+    } else if (name === "mine") {
+      const result = await api.mine(identity.discordId);
+      const levelLine = result.leveledUp ? ` Level up! You are now level **${result.level}**.` : "";
+      await reply(`You mined ${emoji.format(result.item.emojiName)} **${result.quantity}x ${result.item.name}** · +**${result.xpGained} XP** (${result.xp}/${result.xpToNext} XP).${levelLine} Next mine: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`);
+    } else if (name === "inventory") {
+      const inv = await api.getInventory(identity.discordId);
+      const lines = inv.entries.length === 0 ? "Your inventory is empty. Use `!mine` to find resources." : inv.entries.map((entry) => `${emoji.format(entry.emojiName)} **${entry.name}** — ${entry.quantity} (sells for $${entry.sellPrice} each)`).join("\n");
+      await reply(`${lines}\n\nCapacity: **${inv.totalQuantity}/${inv.capacity}**`);
+    } else if (name === "sell") {
+      const [itemArg, amountArg] = command.args;
+      if (amountArg && (!/^\d+$/.test(amountArg) || Number(amountArg) < 1)) {
+        await reply("Amount must be a positive whole number. Usage: `!sell [item] [amount]`");
+        return;
+      }
+      if (!itemArg) {
+        const result = await api.sell(identity.discordId, {});
+        await reply(`Sold **${result.totalQuantity} items** for **$${result.amount}**. New balance: **$${result.balanceAfter}**.`);
+        return;
+      }
+      const inv = await api.getInventory(identity.discordId);
+      const query = command.args.slice(0, amountArg ? -1 : undefined).join(" ").toLowerCase();
+      const entry = inv.entries.find((candidate) => candidate.itemId.toLowerCase() === query || candidate.name.toLowerCase() === query || candidate.itemId.toLowerCase().includes(query) || candidate.name.toLowerCase().includes(query));
+      if (!entry) {
+        await reply(`I couldn't find **${query}** in your inventory.`);
+        return;
+      }
+      const result = await api.sell(identity.discordId, { itemId: entry.itemId, ...(amountArg ? { quantity: Number(amountArg) } : {}) });
+      const line = result.sold[0];
+      await reply(`Sold **${line?.quantity ?? 0}x ${line?.name ?? entry.name}** for **$${result.amount}**. New balance: **$${result.balanceAfter}**.`);
+    } else if (name === "shop") {
+      const shop = await api.getShop();
+      const shopText = !shop.enabled
+        ? "The shop is closed right now."
+        : shop.equipment.length === 0
+          ? "The shop is empty right now."
+          : `**Pickaxe shop**\n${shop.equipment.map((item) => `${item.name} — $${item.price} · ${item.miningMultiplier}x · level ${item.requiredLevel}+`).join("\n")}\nUse /shop to buy or equip a pickaxe.`;
+      await reply(shopText);
+    } else if (name === "leaderboard") {
+      const requestedSort = command.args[0]?.toLowerCase();
+      const sortBy: LeaderboardQueryInput["sortBy"] = requestedSort === "xp" || requestedSort === "level" ? requestedSort : "money";
+      const { players } = await api.leaderboard({ sortBy, limit: LEADERBOARD_SIZE });
+      const lines = players.length === 0 ? "No players yet." : players.map((row, index) => {
+        const label = row.username ? `@${row.username}` : row.displayName || row.discordId;
+        const value = sortBy === "money" ? `$${row.money}` : sortBy === "xp" ? `${row.xp} XP` : `level ${row.level}`;
+        return `**${index + 1}.** ${label} — ${value}`;
+      }).join("\n");
+      await reply(`**Leaderboard · ${sortBy}**\n${lines}`);
+    }
+  }
+
+  async function handleMessage(message: Message): Promise<void> {
+    try {
+      await handleMessageCommand(message);
+    } catch (error) {
+      const content = error instanceof BotApiError ? error.message : "Something went wrong. Try again in a moment.";
+      if (!(error instanceof BotApiError)) recordError("message command", error);
+      await message.reply({ content }).catch((replyError) => recordError("message reply", replyError));
+    }
+  }
+
   async function handleShopBuy(interaction: Interaction): Promise<void> {
     if (!interaction.isStringSelectMenu()) return;
     const identity = discordIdentity(interaction);
@@ -421,6 +504,9 @@ async function main(): Promise<void> {
 
   client.on(Events.InteractionCreate, (interaction) => {
     void handleInteraction(interaction);
+  });
+  client.on(Events.MessageCreate, (message) => {
+    void handleMessage(message);
   });
   client.on(Events.ShardDisconnect, () => {
     connected = false;

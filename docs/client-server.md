@@ -55,7 +55,7 @@ about every 30 seconds. The API keeps the latest report in memory for the admin
 Discord screen. The screen can request an emoji refresh, which the bot reads on
 a later heartbeat.
 
-### Slash command mapping
+### Discord command mapping
 
 | Discord command | API behavior |
 |---|---|
@@ -66,6 +66,14 @@ a later heartbeat.
 | `/sell` | Sell a selected item/quantity or all saleable inventory. Item choices use inventory autocomplete. |
 | `/shop` | Read active equipment; a select menu buys an item or equips an already owned one. |
 | `/leaderboard` | Read top players sorted by money, XP or level. |
+
+Message commands use the same names with the `!` prefix: `!start`, `!profile`,
+`!mine`, `!inventory`, `!sell`, `!shop` and `!leaderboard`. `!sell [item] [amount]`
+accepts an item name or ID and an optional positive quantity; omitting the item
+sells all saleable inventory. `!leaderboard [money|xp|level]` selects the sort.
+Aliases can be added per command in `MESSAGE_COMMANDS` in the bot's
+`src/commands.ts`. The Discord application must have the Message Content intent
+enabled for the bot to receive message command text.
 
 The bot must acknowledge Discord interactions promptly before waiting on API
 requests, then edit/follow up with the result. Discord expires unacknowledged
