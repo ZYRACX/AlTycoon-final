@@ -1,0 +1,99 @@
+# Local, persistent full-stack Docker setup.
+# Copy .env.docker.example to .env.docker, fill the secrets, then follow docs/README.md.
+services:
+  altycoon-db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-altycoon}
+      POSTGRES_USER: ${POSTGRES_USER:-altycoon}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.docker}
+    volumes:
+      - altycoon_stack_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-altycoon} -d ${POSTGRES_DB:-altycoon}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:?set PGADMIN_DEFAULT_EMAIL in .env.docker}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:?set PGADMIN_DEFAULT_PASSWORD in .env.docker}
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    ports:
+      - "127.0.0.1:${PGADMIN_PORT:-5050}:80"
+    volumes:
+      - altycoon_pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      altycoon-db:
+        condition: service_healthy
+
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: "no"
+    environment: &api_environment
+      NODE_ENV: development
+      API_HOST: 0.0.0.0
+      API_PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-altycoon}:${POSTGRES_PASSWORD}@altycoon-db:5432/${POSTGRES_DB:-altycoon}?schema=public&connection_limit=5&pool_timeout=10
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env.docker}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set JWT_REFRESH_SECRET in .env.docker}
+      CORS_ORIGIN: http://127.0.0.1:${WEB_PORT:-8080}
+      BOT_API_SECRET: ${BOT_API_SECRET:-}
+    command: ["pnpm", "--filter", "@tycoon/api", "exec", "prisma", "migrate", "deploy"]
+    depends_on:
+      altycoon-db:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment: *api_environment
+    command: ["pnpm", "--filter", "@tycoon/api", "start"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  discord-bot:
+    profiles: ["discord"]
+    build:
+      context: .
+      dockerfile: apps/discord-bot/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      API_URL: http://api:3000
+      BOT_API_SECRET: ${BOT_API_SECRET:?set BOT_API_SECRET in .env.docker}
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
+      DISCORD_APPLICATION_ID: ${DISCORD_APPLICATION_ID:-}
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  altycoon_stack_pgdata:
+  altycoon_pgadmin_data:

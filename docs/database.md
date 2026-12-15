@@ -1,0 +1,168 @@
+# Database
+
+AlTycoon uses PostgreSQL 18 through Prisma in `apps/api`. PostgreSQL can run as
+the existing local Windows service or in the full Docker Compose stack. The
+Docker stack uses its own persistent named volume and starts a migration job
+before the API; see `docs/README.md`.
+
+This file describes the Prisma schema and migration history. Current player
+gameplay is stored in the AlTycoon game tables added by migration
+`20261215072131_game_foundation`.
+## 1. Storage rules
+
+These rules apply to every table, now and later.
+
+| Rule        | Value                                                       |
+| ----------- | ----------------------------------------------------------- |
+| Names       | table `snake_case` singular; Prisma model `PascalCase` with `@@map` |
+| Primary key | `id uuid` default `gen_random_uuid()`                       |
+| Time        | `timestamptz`, stored in UTC, ISO 8601 on the wire           |
+| Timestamps  | every table has `created_at` and `updated_at`                |
+| Enum        | a Postgres enum for a fixed set; never free text             |
+| Deletes     | `on delete cascade` for owned rows; soft delete only if the game needs history |
+| Secrets     | hash only. No plain-text token, password, or hidden game value in a client-readable column |
+
+## 2. Implemented account and game storage
+
+The Prisma schema contains account/session tables, legacy action-plumbing
+models, moderation history, and the current game models. The current game
+runtime persists player profiles, inventory, equipment ownership, transactions,
+statistics, editable configuration, audit history, cooldowns and mining logs.
+
+The `action_log` model is present for a future generic action API, but `/state`,
+`/actions`, and `/events` are reserved contracts and are not the current game
+write path. Do not infer that a table/model is in active runtime use merely
+because it exists in the Prisma schema.
+
+The schema and applied migrations are authoritative. This document explains
+the important storage relationships; update it with each schema migration.
+## 3. AlTycoon game tables (migration `game_foundation`)
+
+Every table below has `created_at` and `updated_at` (`timestamptz`) unless noted.
+Item and equipment IDs are stable slugs (`varchar(64)`) so the item registry and
+emoji mapping use names like `iron_ore`, not generated UUIDs.
+
+### player
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| id | uuid pk | |
+| discord_id | text | unique. One global account per Discord user |
+| username | text null | Discord username |
+| display_name | text | default `''` |
+| money | int | default 100, never negative in service code |
+| xp | int | default 0 |
+| level | int | default 1 |
+| current_equipment_id | varchar(64) null | fk equipment, `on delete set null` |
+| banned_at | timestamptz null | restriction flag |
+| ban_reason | text null | |
+| last_active_at | timestamptz null | activity window for dashboard |
+
+Indexes: unique `discord_id`, `level`, `money`, `created_at`, `last_active_at`.
+
+### item
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| id | varchar(64) pk | slug, e.g. `iron_ore` |
+| name | text | |
+| description | text | default `''` |
+| category | enum `ItemCategory` | `RESOURCE`, `MATERIAL`, `TOOL`, `MISC` |
+| rarity | enum `ItemRarity` | `COMMON` .. `LEGENDARY` |
+| sell_price, buy_price | int | default 0 |
+| emoji_name | text | application emoji name, never a Discord ID |
+| stackable | boolean | default true |
+| max_stack | int | default 9999 |
+| is_active | boolean | default true; delete is a soft disable |
+
+Indexes: `category`, `rarity`, `is_active`.
+
+### inventory
+
+`id uuid pk`, `player_id uuid fk cascade`, `item_id varchar(64) fk restrict`,
+`quantity int default 0`. Unique `(player_id, item_id)`. Index `item_id`.
+
+### equipment
+
+`id varchar(64) pk`, `name`, `description`, `price int`, `mining_multiplier float`,
+`required_level int default 1`, `is_active boolean default true`. Index `is_active`.
+
+### player_equipment
+
+`id uuid pk`, `player_id fk cascade`, `equipment_id fk restrict`,
+`acquired_at timestamptz`. Unique `(player_id, equipment_id)`. Index `player_id`.
+
+### transaction
+
+`id uuid pk`, `player_id fk cascade`, `type enum TransactionType`
+(`REGISTRATION`, `SELL`, `PURCHASE`, `ADMIN_ADJUSTMENT`), `amount int` (signed),
+`balance_after int`, `description text`. Indexes: `(player_id, created_at)`,
+`(type, created_at)`, `created_at`.
+
+### player_stats
+
+`player_id uuid pk fk cascade`, `total_mined`, `total_items_collected`,
+`total_money_earned`, `total_money_spent` (all int default 0).
+
+### game_config
+
+`id uuid pk`, `key text unique`, `value jsonb`. Settings keys are in
+`GAME_SETTING_KEYS` plus `mining_weights`.
+
+### audit_log
+
+Append-only administrative history. `id uuid pk`, `administrator_id uuid`,
+`admin_username text`, `action enum AuditAction`, `target_type text null`,
+`target_id text null`, `metadata jsonb null`, `reason text null`. No foreign key
+to user, so history survives account deletion. Indexes: `created_at`,
+`(administrator_id, created_at)`, `(action, created_at)`, `(target_id, created_at)`.
+
+### cooldown
+
+`id uuid pk`, `player_id fk cascade`, `action enum CooldownAction` (currently
+`MINING`), `expires_at timestamptz`. Unique `(player_id, action)`. Index
+`expires_at`.
+
+### mining_operation
+
+`id uuid pk`, `player_id fk cascade`, `item_id fk restrict`, `quantity int`,
+`xp int`. Indexes: `(player_id, created_at)`, `created_at`, `item_id`.
+
+### user change
+
+`user.admin_role enum AdminRole null` was added. `user.is_admin` remains the gate;
+a row with `is_admin = true` and no role is treated as `OWNER`.
+
+### Seed data
+
+The migration inserts the starter resources/materials, the five pickaxes and
+the default `game_config` rows with `ON CONFLICT DO NOTHING`, so existing admin
+edits and data are preserved.
+
+## 4. Migration rules
+
+- One migration per logical change, named in `snake_case`:
+  a descriptive `snake_case` name.
+- Never edit an applied migration. Add a new one.
+- A new column is nullable, has a default, or is backfilled in the same
+  migration.
+- Add the index in the same migration as the column that needs it.
+- Never drop a column that the running code still reads or writes.
+
+## 5. Query rules
+
+- `select` only the fields the response needs. No deep `include`.
+- Every `where` on a hot path has an index.
+- Lists are paginated with `take` + `cursor`. Default `PAGE_SIZE`, max
+  `PAGE_SIZE_MAX`. The event log uses `EVENTS_PAGE_SIZE` and
+  `EVENTS_PAGE_SIZE_MAX` instead.
+- A write that touches more than one row is one transaction.
+- `jsonb` is for payloads and replayed results. Never query inside a `jsonb`
+  column for game logic.
+
+## 6. Local setup
+
+In Docker Compose, the API connects to `altycoon-db:5432` and the data is kept
+in the named `altycoon_stack_pgdata` volume. For host development, the current
+workspace uses the local Windows service on `127.0.0.1:5432`; details are in
+`agent.md` §4.1. These are separate databases.

@@ -1,0 +1,482 @@
+import {
+  ActionRowBuilder,
+  type ChatInputCommandInteraction,
+  Client,
+  Events,
+  GatewayIntentBits,
+  type Interaction,
+  type InteractionReplyOptions,
+  MessageFlags,
+  StringSelectMenuBuilder,
+  StringSelectMenuOptionBuilder,
+} from "discord.js";
+import {
+  DISCORD_ERROR_LIMIT,
+  DISCORD_SELL_AUTOCOMPLETE_LIMIT,
+  DISCORD_STATUS_HEARTBEAT_MS,
+  LEADERBOARD_SIZE,
+  type BotErrorRecord,
+  type BotStatusAck,
+  type EquipmentView,
+  type LeaderboardQueryInput,
+  type PlayerProfile,
+} from "@tycoon/shared";
+import { BotApiClient, BotApiError } from "./api-client";
+import { COMMAND_DEFINITIONS } from "./commands";
+import { loadConfig, type BotConfig } from "./env";
+import { EmojiCache } from "./emoji";
+
+type InteractionError = Error & { code?: number | string };
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function main(): Promise<void> {
+  let config: BotConfig;
+  try {
+    config = loadConfig();
+  } catch (error) {
+    console.error(`[bot] ${errorMessage(error)}`);
+    process.exitCode = 1;
+    return;
+  }
+
+  const api = new BotApiClient(config.apiUrl, config.apiSecret);
+  const emoji = new EmojiCache(config.token, config.applicationId);
+  const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+
+  let connected = false;
+  let commandsRegistered = 0;
+  let lastConnectedAt: string | null = null;
+  const recentErrors: BotErrorRecord[] = [];
+
+  function recordError(context: string, error: unknown): void {
+    const message = errorMessage(error).slice(0, 500);
+    recentErrors.unshift({ at: new Date().toISOString(), context, message });
+    if (recentErrors.length > DISCORD_ERROR_LIMIT) {
+      recentErrors.length = DISCORD_ERROR_LIMIT;
+    }
+    console.warn(`[bot] ${context}: ${message}`);
+  }
+
+  async function reportStatus(): Promise<BotStatusAck | null> {
+    try {
+      return await api.reportStatus({
+        connected,
+        botUsername: client.user?.tag ?? null,
+        applicationId: emoji.getApplicationId() ?? config.applicationId ?? null,
+        commandsRegistered,
+        lastConnectedAt,
+        lastEmojiRefreshAt: emoji.getLastRefreshAt(),
+        emojis: emoji.records(),
+        recentErrors: [...recentErrors],
+      });
+    } catch (error) {
+      console.warn(`[bot] status report failed: ${errorMessage(error)}`);
+      return null;
+    }
+  }
+
+  async function refreshEmojisAndReport(force = false): Promise<void> {
+    try {
+      await emoji.fetch(force);
+    } catch (error) {
+      recordError("emojis", error);
+    }
+    await reportStatus();
+  }
+
+  function discordIdentity(interaction: Interaction) {
+    const user = interaction.user;
+    return {
+      discordId: user.id,
+      username: user.username ?? null,
+      displayName: user.globalName ?? user.username ?? null,
+    };
+  }
+
+  function profileEmbed(profile: PlayerProfile) {
+    const pickaxe = profile.currentEquipment
+      ? `${emoji.format(profile.currentEquipment.id)} **${profile.currentEquipment.name}** (${profile.currentEquipment.miningMultiplier}x)`
+      : "None";
+    return {
+      title: profile.displayName || profile.username || "Miner profile",
+      color: 0x2dd4bf,
+      fields: [
+        { name: "Money", value: `$${profile.money}`, inline: true },
+        { name: "Level", value: `${profile.level}`, inline: true },
+        { name: "XP", value: `${profile.xp}/${profile.xpToNext}`, inline: true },
+        { name: "Pickaxe", value: pickaxe, inline: true },
+        { name: "Mined", value: `${profile.stats.totalMined}`, inline: true },
+        { name: "Items collected", value: `${profile.stats.totalItemsCollected}`, inline: true },
+      ],
+    };
+  }
+
+  function shopEmbed(items: EquipmentView[]) {
+    const lines = items
+      .map(
+        (item) =>
+          `**${item.name}** — $${item.price} · ${item.miningMultiplier}x · level ${item.requiredLevel}+`,
+      )
+      .join("\n");
+    return {
+      title: "Pickaxe shop",
+      description: `${lines}\n\nChoose a pickaxe below to buy or equip it.`,
+      color: 0x2dd4bf,
+    };
+  }
+
+  async function sendSafe(
+    interaction: Interaction,
+    content: string,
+    ephemeral: boolean,
+  ): Promise<void> {
+    if (!interaction.isRepliable()) return;
+    try {
+      const payload: InteractionReplyOptions = {
+        content,
+        ...(ephemeral ? { flags: MessageFlags.Ephemeral } : {}),
+      };
+      if (interaction.deferred || interaction.replied) {
+        await interaction.followUp(payload);
+      } else {
+        await interaction.reply(payload);
+      }
+    } catch (error) {
+      const code = (error as InteractionError | undefined)?.code;
+      if (code !== 10062 && code !== "10062") recordError("reply", error);
+    }
+  }
+
+  async function handleError(interaction: Interaction, error: unknown): Promise<void> {
+    const code = (error as InteractionError | undefined)?.code;
+    if (code === 10062 || code === "10062") return;
+    if (error instanceof BotApiError) {
+      if (
+        error.code === "API_UNREACHABLE" ||
+        error.code === "INTERNAL" ||
+        error.code === "UNAVAILABLE" ||
+        error.code === "UNAUTHENTICATED"
+      ) {
+        recordError("api", error);
+      }
+      await sendSafe(interaction, error.message, true);
+      return;
+    }
+    recordError("interaction", error);
+    await sendSafe(interaction, "Something went wrong. Try again in a moment.", true);
+  }
+
+  async function handleCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+    const name = interaction.commandName;
+    const identity = discordIdentity(interaction);
+
+    if (name === "start") {
+      const { profile, created } = await api.startPlayer(identity);
+      const title = created ? "Welcome to AlTycoon" : "Welcome back";
+      const description = created
+        ? `Your account is ready. You start with **$${profile.money}**, a **Wooden Pickaxe** and a full energy bar for mining. Use \`/mine\` to find your first ore.`
+        : `You already have an account. Balance: **$${profile.money}**, level **${profile.level}**. Use \`/mine\` to keep going.`;
+      await interaction.reply({ embeds: [{ title, description, color: 0x2dd4bf }] });
+      return;
+    }
+
+    if (name === "profile") {
+      const profile = await api.getProfile(identity.discordId);
+      await interaction.reply({ embeds: [profileEmbed(profile)] });
+      return;
+    }
+
+    if (name === "mine") {
+      const result = await api.mine(identity.discordId);
+      const icon = emoji.format(result.item.emojiName);
+      const levelLine = result.leveledUp
+        ? `\n**Level up!** You are now level **${result.level}**.`
+        : "";
+      await interaction.reply({
+        embeds: [
+          {
+            title: "Mining result",
+            description: `You mined ${icon} **${result.quantity}x ${result.item.name}**${levelLine}\n+**${result.xpGained} XP** · ${result.xp}/${result.xpToNext} XP\nNext mine: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`,
+            color: 0x2dd4bf,
+          },
+        ],
+      });
+      return;
+    }
+
+    if (name === "inventory") {
+      const inv = await api.getInventory(identity.discordId);
+      const lines =
+        inv.entries.length === 0
+          ? "Your inventory is empty. Use `/mine` to find resources."
+          : inv.entries
+              .map(
+                (entry) =>
+                  `${emoji.format(entry.emojiName)} **${entry.name}** — ${entry.quantity} (sells for $${entry.sellPrice} each)`,
+              )
+              .join("\n");
+      await interaction.reply({
+        embeds: [
+          {
+            title: "Inventory",
+            description: `${lines}\n\nCapacity: **${inv.totalQuantity}/${inv.capacity}**`,
+            color: 0x2dd4bf,
+          },
+        ],
+      });
+      return;
+    }
+
+    if (name === "sell") {
+      const itemId = interaction.options.getString("item") ?? undefined;
+      const amount = interaction.options.getInteger("amount") ?? undefined;
+      if (!itemId) {
+        if (amount !== undefined) {
+          await sendSafe(interaction, "Pick an item when you give an amount.", true);
+          return;
+        }
+        const result = await api.sell(identity.discordId, {});
+        await interaction.reply({
+          embeds: [
+            {
+              title: "Sold everything",
+              description: `Sold **${result.totalQuantity} items** for **$${result.amount}**.\nNew balance: **$${result.balanceAfter}**.`,
+              color: 0x2dd4bf,
+            },
+          ],
+        });
+        return;
+      }
+      const result = await api.sell(identity.discordId, {
+        itemId,
+        ...(amount !== undefined ? { quantity: amount } : {}),
+      });
+      const line = result.sold[0];
+      await interaction.reply({
+        embeds: [
+          {
+            title: "Item sold",
+            description: `Sold **${line?.quantity ?? 0}x ${line?.name ?? itemId}** for **$${result.amount}**.\nNew balance: **$${result.balanceAfter}**.`,
+            color: 0x2dd4bf,
+          },
+        ],
+      });
+      return;
+    }
+
+    if (name === "shop") {
+      const shop = await api.getShop();
+      if (!shop.enabled) {
+        await interaction.reply({
+          content: "The shop is closed right now.",
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      if (shop.equipment.length === 0) {
+        await interaction.reply({
+          content: "The shop is empty right now.",
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      const menu = new StringSelectMenuBuilder()
+        .setCustomId("shop:buy")
+        .setPlaceholder("Buy or equip a pickaxe")
+        .addOptions(
+          shop.equipment.slice(0, 25).map((item) =>
+            new StringSelectMenuOptionBuilder()
+              .setLabel(`${item.name} — $${item.price}`)
+              .setDescription(`${item.miningMultiplier}x mining · level ${item.requiredLevel}+`)
+              .setValue(item.id),
+          ),
+        );
+      await interaction.reply({
+        embeds: [shopEmbed(shop.equipment)],
+        components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)],
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    if (name === "leaderboard") {
+      const sort = interaction.options.getString("sort") ?? "money";
+      const sortBy: LeaderboardQueryInput["sortBy"] =
+        sort === "xp" || sort === "level" ? sort : "money";
+      const { players } = await api.leaderboard({ sortBy, limit: LEADERBOARD_SIZE });
+      const lines =
+        players.length === 0
+          ? "No players yet."
+          : players
+              .map((row, index) => {
+                const label = row.username ? `@${row.username}` : row.displayName || row.discordId;
+                const value =
+                  sortBy === "money"
+                    ? `$${row.money}`
+                    : sortBy === "xp"
+                      ? `${row.xp} XP`
+                      : `level ${row.level}`;
+                return `**${index + 1}.** ${label} — ${value}`;
+              })
+              .join("\n");
+      await interaction.reply({
+        embeds: [{ title: `Leaderboard · ${sortBy}`, description: lines, color: 0x2dd4bf }],
+      });
+      return;
+    }
+
+    await sendSafe(interaction, "That command does not exist.", true);
+  }
+
+  async function handleShopBuy(interaction: Interaction): Promise<void> {
+    if (!interaction.isStringSelectMenu()) return;
+    const identity = discordIdentity(interaction);
+    const equipmentId = interaction.values[0];
+    if (!equipmentId) return;
+
+    let message: string;
+    try {
+      const result = await api.buyEquipment(identity.discordId, { equipmentId });
+      message = `Bought **${result.equipment.name}** (${result.equipment.miningMultiplier}x). It is equipped. Balance: **$${result.money}**.`;
+    } catch (error) {
+      if (error instanceof BotApiError && error.code === "ALREADY_OWNED") {
+        const equipped = await api.equipEquipment(identity.discordId, { equipmentId });
+        message = `You already own **${equipped.name}**. It is equipped now.`;
+      } else {
+        throw error;
+      }
+    }
+    await sendSafe(interaction, message, true);
+  }
+
+  async function handleAutocomplete(interaction: Interaction): Promise<void> {
+    if (!interaction.isAutocomplete()) return;
+    const focused = interaction.options.getFocused(true);
+    if (interaction.commandName !== "sell" || focused.name !== "item") return;
+
+    try {
+      const identity = discordIdentity(interaction);
+      const inv = await api.getInventory(identity.discordId);
+      const typed = String(focused.value).toLowerCase();
+      const choices = inv.entries
+        .filter(
+          (entry) =>
+            entry.sellPrice > 0 &&
+            (entry.itemId.includes(typed) || entry.name.toLowerCase().includes(typed)),
+        )
+        .slice(0, DISCORD_SELL_AUTOCOMPLETE_LIMIT)
+        .map((entry) => ({
+          name: `${entry.name} (${entry.quantity})`.slice(0, 100),
+          value: entry.itemId,
+        }));
+      await interaction.respond(choices);
+    } catch {
+      await interaction.respond([]).catch(() => undefined);
+    }
+  }
+
+  async function handleInteraction(interaction: Interaction): Promise<void> {
+    try {
+      if (interaction.isAutocomplete()) {
+        await handleAutocomplete(interaction);
+        return;
+      }
+      if (interaction.isChatInputCommand()) {
+        await handleCommand(interaction);
+        return;
+      }
+      if (interaction.isStringSelectMenu() && interaction.customId === "shop:buy") {
+        await handleShopBuy(interaction);
+      }
+    } catch (error) {
+      await handleError(interaction, error);
+    }
+  }
+
+  client.once(Events.ClientReady, (readyClient) => {
+    connected = true;
+    lastConnectedAt = new Date().toISOString();
+    const appId = readyClient.application?.id ?? config.applicationId ?? null;
+    if (appId) emoji.setApplicationId(appId);
+    console.log(`[bot] connected as ${readyClient.user.tag}`);
+    void (async () => {
+      const application = readyClient.application;
+      if (!application) {
+        recordError("registerCommands", new Error("The Discord application is not available."));
+      } else {
+        try {
+          const data = COMMAND_DEFINITIONS.map((command) => command.toJSON());
+          await application.commands.set(data);
+          commandsRegistered = data.length;
+        } catch (error) {
+          recordError("registerCommands", error);
+        }
+      }
+      await refreshEmojisAndReport(true);
+    })();
+  });
+
+  client.on(Events.InteractionCreate, (interaction) => {
+    void handleInteraction(interaction);
+  });
+  client.on(Events.ShardDisconnect, () => {
+    connected = false;
+  });
+  client.on(Events.ShardResume, () => {
+    connected = true;
+  });
+  client.on(Events.Error, (error) => {
+    recordError("gateway", error);
+  });
+  client.on(Events.ShardError, (error) => {
+    recordError("shard", error);
+  });
+
+  let heartbeatBusy = false;
+  const heartbeat = setInterval(() => {
+    if (heartbeatBusy) return;
+    heartbeatBusy = true;
+    void (async () => {
+      try {
+        const ack = await reportStatus();
+        if (ack?.refreshEmojis && connected) await refreshEmojisAndReport(true);
+      } finally {
+        heartbeatBusy = false;
+      }
+    })();
+  }, DISCORD_STATUS_HEARTBEAT_MS);
+
+  let stopping = false;
+  async function shutdown(signal: string): Promise<void> {
+    if (stopping) return;
+    stopping = true;
+    console.log(`[bot] ${signal}, stopping.`);
+    clearInterval(heartbeat);
+    connected = false;
+    await reportStatus();
+    await client.destroy();
+    process.exit(0);
+  }
+  process.on("SIGINT", () => void shutdown("SIGINT"));
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+
+  try {
+    await client.login(config.token);
+  } catch (error) {
+    connected = false;
+    recordError("login", error);
+    console.error("[bot] Discord login failed. Check DISCORD_BOT_TOKEN.");
+    await reportStatus();
+    clearInterval(heartbeat);
+    await client.destroy();
+    process.exitCode = 1;
+  }
+}
+
+void main().catch((error) => {
+  console.error(`[bot] ${errorMessage(error)}`);
+  process.exitCode = 1;
+});

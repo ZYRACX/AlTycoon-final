@@ -1,0 +1,41 @@
+# Roadmap
+
+This roadmap reflects the implemented AlTycoon MVP: players use the Discord
+bot, the React app is an admin panel, and the NestJS API is the source of truth.
+
+## Implemented
+
+| Area | State |
+|---|---|
+| Username/password authentication, rotating sessions, ban checks, cleanup and rate limiting | Implemented |
+| Admin roles, player management, audit, item/inventory/economy/mining/equipment/settings screens | Implemented |
+| PostgreSQL persistence and Prisma migrations for accounts and game systems | Implemented |
+| Game services for player accounts, mining, cooldowns, inventory, selling, leveling and equipment | Implemented |
+| Discord bot with `/start`, `/profile`, `/mine`, `/inventory`, `/sell`, `/shop`, `/leaderboard` | Implemented; requires Discord credentials and matching `BOT_API_SECRET` |
+| Shop select menu and inventory based item autocomplete | Implemented |
+| Bot status/emoji heartbeat, admin status view, Unicode emoji fallbacks | Implemented |
+| Docker Compose for PostgreSQL, migration runner, API and Nginx web panel | Images build and config validates; stack not started |
+| pgAdmin Compose service | Configured on loopback with a persistent settings volume; GUI not started |
+| Discord bot in Compose profile `discord` | Image builds; requires bot credentials to start |
+| Player-to-player marketplace | Not implemented; dashboard shows an explicit empty state |
+
+## Known follow-ups
+
+- Defer Discord interactions before API calls and edit the reply after the API
+  response. Discord interactions can expire while a slow request is pending.
+- Remove the inaccurate “full energy bar” claim from the `/start` welcome text;
+  energy is not part of the current game design.
+- Start the Compose stack with its fresh Docker database and verify health
+  checks. Start the optional Discord profile after setting its credentials.
+- Add a documented database backup and restore procedure before any deployment
+  that contains data worth preserving.
+- Add game state synchronization only if the product needs it. `/state`,
+  `/actions`, `/events` and socket state sync are reserved contracts, not
+  implemented features.
+
+## Product limits
+
+The MVP does not include player trading, crafting, energy, guild-specific
+settings, guild leaderboards, or browser-based player gameplay. Do not add game
+rules or content outside `docs/game-design.md` without updating that design.
+

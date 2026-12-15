@@ -1,0 +1,465 @@
+import type { ErrorCode } from "../errors";
+import type {
+  ADMIN_ROLES,
+  AUDIT_ACTIONS,
+  ITEM_CATEGORIES,
+  ITEM_RARITIES,
+  TRANSACTION_TYPES,
+} from "../constants";
+
+export type AppErrorBody = {
+  code: ErrorCode;
+  message: string;
+  details?: Record<string, unknown>;
+};
+
+export type AuthResult = {
+  user: UserView;
+  accessToken: string;
+  expiresIn: number;
+};
+
+export type UserView = {
+  id: string;
+  // null for a guest, who has no login name.
+  username: string | null;
+  displayName: string;
+  isGuest: boolean;
+  isAdmin: boolean;
+};
+
+// One row of the admin search result.
+export type AdminUserSummary = {
+  id: string;
+  username: string | null;
+  displayName: string;
+  isGuest: boolean;
+  isAdmin: boolean;
+  bannedAt: string | null;
+  lastLoginAt: string | null;
+  createdAt: string;
+};
+
+// One login of a user. The session row is made at login time.
+export type AdminSessionView = {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+};
+
+export type ModerationLogView = {
+  id: string;
+  action: "BAN" | "UNBAN";
+  reason: string | null;
+  adminUsername: string;
+  createdAt: string;
+};
+
+export type AdminUserDetail = {
+  user: AdminUserSummary & { banReason: string | null };
+  sessions: AdminSessionView[];
+  actionCount: number;
+  moderation: ModerationLogView[];
+};
+
+export type EngineEvent = {
+  seq: number;
+  type: string;
+  data: Record<string, unknown>;
+};
+
+export type StateResponse = {
+  revision: number;
+  latestSeq: number;
+  serverTime: string;
+  state: Record<string, unknown>;
+};
+
+export type StatePatch = {
+  revision: number;
+  seq: number;
+  events: EngineEvent[];
+  state: Record<string, unknown>;
+};
+
+export type StateFull = {
+  revision: number;
+  seq: number;
+  state: Record<string, unknown>;
+};
+
+export type ActionCommand = {
+  actionId: string;
+  type: string;
+  payload: Record<string, unknown>;
+  expectedRevision: number;
+};
+
+export type ActionResponse = {
+  actionId: string;
+  revision: number;
+  latestSeq: number;
+  state: Record<string, unknown>;
+  events: EngineEvent[];
+};
+
+export type EventsResponse = {
+  events: (EngineEvent & { at: string })[];
+  totalEvents?: number;
+  latestSeq: number;
+  hasMore: boolean;
+};
+
+export type SocketReady = {
+  userId: string;
+  latestSeq: number;
+};
+
+// --- AlTycoon game and admin contracts ---
+
+export type AdminRole = (typeof ADMIN_ROLES)[number];
+export type AdminActorView = {
+  id: string;
+  username: string;
+  role: AdminRole;
+};
+export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
+export type ItemRarity = (typeof ITEM_RARITIES)[number];
+export type TransactionType = (typeof TRANSACTION_TYPES)[number];
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export type Paginated<T> = {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+};
+
+export type ItemView = {
+  id: string;
+  name: string;
+  description: string;
+  category: ItemCategory;
+  rarity: ItemRarity;
+  sellPrice: number;
+  buyPrice: number;
+  emojiName: string;
+  stackable: boolean;
+  maxStack: number;
+  isActive: boolean;
+};
+
+export type EquipmentView = {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  miningMultiplier: number;
+  requiredLevel: number;
+  isActive: boolean;
+};
+
+export type EquipmentPurchaseResult = {
+  equipment: EquipmentView;
+  money: number;
+  equipped: boolean;
+};
+
+export type PlayerStatsView = {
+  totalMined: number;
+  totalItemsCollected: number;
+  totalMoneyEarned: number;
+  totalMoneySpent: number;
+};
+
+export type PlayerProfile = {
+  id: string;
+  discordId: string;
+  username: string | null;
+  displayName: string;
+  money: number;
+  xp: number;
+  level: number;
+  xpToNext: number;
+  currentEquipmentId: string | null;
+  currentEquipment: EquipmentView | null;
+  bannedAt: string | null;
+  banReason: string | null;
+  lastActiveAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  stats: PlayerStatsView;
+};
+
+export type PlayerSummary = {
+  id: string;
+  discordId: string;
+  username: string | null;
+  displayName: string;
+  money: number;
+  xp: number;
+  level: number;
+  bannedAt: string | null;
+  lastActiveAt: string | null;
+  createdAt: string;
+};
+
+export type InventoryEntryView = {
+  itemId: string;
+  name: string;
+  description: string;
+  category: ItemCategory;
+  rarity: ItemRarity;
+  emojiName: string;
+  quantity: number;
+  sellPrice: number;
+};
+
+export type InventoryView = {
+  entries: InventoryEntryView[];
+  totalQuantity: number;
+  capacity: number;
+};
+
+export type TransactionView = {
+  id: string;
+  playerId: string;
+  playerDiscordId: string | null;
+  playerUsername: string | null;
+  type: TransactionType;
+  amount: number;
+  balanceAfter: number;
+  description: string;
+  createdAt: string;
+};
+
+export type PlayerEquipmentView = {
+  equipment: EquipmentView;
+  acquiredAt: string;
+  equipped: boolean;
+};
+
+export type PlayerDetail = {
+  player: PlayerProfile;
+  inventory: InventoryView;
+  equipment: PlayerEquipmentView[];
+  transactions: TransactionView[];
+  recentMining: MiningOperationView[];
+};
+
+export type MiningOperationView = {
+  id: string;
+  playerId: string;
+  itemId: string;
+  itemName: string;
+  emojiName: string;
+  quantity: number;
+  xp: number;
+  createdAt: string;
+};
+
+export type MiningResult = {
+  item: ItemView;
+  quantity: number;
+  xpGained: number;
+  xp: number;
+  level: number;
+  leveledUp: boolean;
+  xpToNext: number;
+  cooldownExpiresAt: string;
+  totalMined: number;
+};
+
+export type SellLineView = {
+  itemId: string;
+  name: string;
+  quantity: number;
+  amount: number;
+};
+
+export type SellResultView = {
+  sold: SellLineView[];
+  totalQuantity: number;
+  amount: number;
+  balanceAfter: number;
+};
+
+// Contracts between the separate Discord bot app and the API.
+export type BotStartResult = {
+  profile: PlayerProfile;
+  created: boolean;
+};
+
+export type BotShopView = {
+  enabled: boolean;
+  equipment: EquipmentView[];
+};
+
+export type BotLeaderboardResult = {
+  players: PlayerSummary[];
+};
+
+export type DiscordEmojiRecord = {
+  id: string;
+  name: string;
+  animated: boolean;
+};
+
+export type BotErrorRecord = {
+  at: string;
+  context: string;
+  message: string;
+};
+
+export type BotStatusReport = {
+  connected: boolean;
+  botUsername: string | null;
+  applicationId: string | null;
+  commandsRegistered: number;
+  lastConnectedAt: string | null;
+  lastEmojiRefreshAt: string | null;
+  emojis: DiscordEmojiRecord[];
+  recentErrors: BotErrorRecord[];
+};
+
+export type BotStatusAck = {
+  refreshEmojis: boolean;
+};
+
+export type MiningConfigView = {
+  cooldownSeconds: number;
+  miningXp: number;
+  weights: Record<string, number>;
+  resources: { id: string; name: string; rarity: ItemRarity; emojiName: string }[];
+};
+
+export type MiningStatistics = {
+  totalOperations: number;
+  totalItemsCollected: number;
+  resources: {
+    itemId: string;
+    name: string;
+    rarity: ItemRarity;
+    emojiName: string;
+    quantity: number;
+    operations: number;
+  }[];
+  recent: MiningOperationView[];
+};
+
+export type GameSettingsView = {
+  startingMoney: number;
+  miningCooldownSeconds: number;
+  miningXp: number;
+  xpPerLevelBase: number;
+  inventoryCapacity: number;
+  sellMultiplier: number;
+  shopEnabled: boolean;
+};
+
+export type EconomyOverview = {
+  totalMoneySupply: number;
+  moneyGenerated: number;
+  moneyRemoved: number;
+  totalPlayerWealth: number;
+  averageBalance: number;
+  highestBalance: number;
+  transactionCount: number;
+  recentTransactions: TransactionView[];
+};
+
+export type EconomyStatistics = {
+  byType: { type: TransactionType; count: number; total: number }[];
+  daily: { date: string; count: number; volume: number }[];
+};
+
+export type AuditLogView = {
+  id: string;
+  administratorId: string;
+  adminUsername: string;
+  action: AuditAction;
+  targetType: string | null;
+  targetId: string | null;
+  metadata: Record<string, unknown> | null;
+  reason: string | null;
+  createdAt: string;
+};
+
+export type InventoryAdminRow = {
+  id: string;
+  playerId: string;
+  discordId: string;
+  username: string | null;
+  itemId: string;
+  itemName: string;
+  emojiName: string;
+  category: ItemCategory;
+  rarity: ItemRarity;
+  quantity: number;
+  updatedAt: string;
+};
+
+export type DashboardOverview = {
+  totalPlayers: number;
+  activePlayers: number;
+  totalMoneyInCirculation: number;
+  totalItemsInCirculation: number;
+  totalMiningOperations: number;
+  totalTransactions: number;
+  recentRegistrations: PlayerSummary[];
+  recentTransactions: TransactionView[];
+  systemHealth: {
+    database: "up" | "down";
+    discordConnected: boolean;
+  };
+};
+
+export type AnalyticsPoint = {
+  date: string;
+  count: number;
+};
+
+export type AnalyticsResponse = {
+  days: number;
+  registrations: AnalyticsPoint[];
+  activePlayers: AnalyticsPoint[];
+  miningActivity: AnalyticsPoint[];
+  transactionVolume: { date: string; count: number; volume: number }[];
+  moneyCirculation: { date: string; netFlow: number; transactions: number }[];
+  itemDistribution: {
+    itemId: string;
+    name: string;
+    rarity: ItemRarity;
+    emojiName: string;
+    quantity: number;
+  }[];
+};
+
+export type DiscordCommandView = {
+  name: string;
+  description: string;
+};
+
+export type DiscordEmojiView = {
+  emojiName: string;
+  emojiId: string | null;
+  animated: boolean;
+  available: boolean;
+  mappedItem: string | null;
+  fallback: string;
+};
+
+export type DiscordStatusView = {
+  tokenConfigured: boolean;
+  connected: boolean;
+  botUsername: string | null;
+  applicationId: string | null;
+  commandsRegistered: number;
+  emojiCount: number;
+  missingEmojis: string[];
+  lastConnectedAt: string | null;
+  lastEmojiRefreshAt: string | null;
+  recentErrors: { at: string; context: string; message: string }[];
+};

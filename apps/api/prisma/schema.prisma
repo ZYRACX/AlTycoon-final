@@ -1,0 +1,326 @@
+// Prisma schema for AlTycoon.
+// Rules: docs/database.md. Game content: docs/game-design.md.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AdminRole {
+  OWNER
+  ADMINISTRATOR
+  MODERATOR
+  VIEWER
+}
+
+enum ItemCategory {
+  RESOURCE
+  MATERIAL
+  TOOL
+  MISC
+}
+
+enum ItemRarity {
+  COMMON
+  UNCOMMON
+  RARE
+  VERY_RARE
+  LEGENDARY
+}
+
+enum TransactionType {
+  REGISTRATION
+  SELL
+  PURCHASE
+  ADMIN_ADJUSTMENT
+}
+
+enum AuditAction {
+  BALANCE_ADJUSTMENT
+  ITEM_GRANT
+  ITEM_REMOVE
+  ITEM_CREATE
+  ITEM_UPDATE
+  ITEM_DISABLE
+  PLAYER_RESTRICT
+  PLAYER_UNRESTRICT
+  PLAYER_UPDATE
+  EQUIPMENT_CREATE
+  EQUIPMENT_UPDATE
+  EQUIPMENT_DISABLE
+  CONFIG_UPDATE
+  ADMIN_ACCOUNT_CHANGE
+}
+
+enum CooldownAction {
+  MINING
+}
+
+enum ModerationAction {
+  BAN
+  UNBAN
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  displayName  String    @map("display_name")
+  // The login name, in small letters. null for a guest.
+  username     String?   @unique
+  passwordHash String?   @map("password_hash")
+  isGuest      Boolean   @default(false) @map("is_guest")
+  // Set to true in the database by the owner. There is no route for it.
+  isAdmin      Boolean   @default(false) @map("is_admin")
+  // Narrows the rights of an admin. null while is_admin = false, or for an old owner row.
+  adminRole    AdminRole? @map("admin_role")
+  bannedAt     DateTime? @map("banned_at") @db.Timestamptz
+  banReason    String?   @map("ban_reason")
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  sessions     Session[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  // The first login of this session chain. A refresh carries it over, so the
+  // chain stops at SESSION_ABSOLUTE_TTL_S.
+  startedAt DateTime  @default(now()) @map("started_at") @db.Timestamptz
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model ActionLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  actionId  String   @unique @map("action_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  result    Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([userId, createdAt])
+  @@map("action_log")
+}
+
+// The history of the admin panel. No relation to User, so the row stays after a
+// user is deleted. The admin name is stored as text for the same reason.
+model ModerationLog {
+  id             String           @id @default(uuid()) @db.Uuid
+  adminId        String           @map("admin_id") @db.Uuid
+  adminUsername  String           @map("admin_username")
+  targetUserId   String           @map("target_user_id") @db.Uuid
+  action         ModerationAction
+  reason         String?
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([targetUserId, createdAt])
+  @@map("moderation_log")
+}
+
+// --- AlTycoon game tables ---
+
+// One global game account per Discord user, shared across all Discord servers.
+model Player {
+  id                 String             @id @default(uuid()) @db.Uuid
+  discordId          String             @unique @map("discord_id")
+  username           String?
+  displayName        String             @default("") @map("display_name")
+  money              Int                @default(100)
+  xp                 Int                @default(0)
+  level              Int                @default(1)
+  currentEquipmentId String?            @map("current_equipment_id") @db.VarChar(64)
+  bannedAt           DateTime?          @map("banned_at") @db.Timestamptz
+  banReason          String?            @map("ban_reason")
+  lastActiveAt       DateTime?          @map("last_active_at") @db.Timestamptz
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz
+  currentEquipment   Equipment?         @relation("CurrentEquipment", fields: [currentEquipmentId], references: [id], onDelete: SetNull)
+  inventory          Inventory[]
+  equipment          PlayerEquipment[]
+  transactions       Transaction[]
+  stats              PlayerStats?
+  cooldowns          Cooldown[]
+  miningOperations   MiningOperation[]
+
+  @@index([level])
+  @@index([money])
+  @@index([createdAt])
+  @@index([lastActiveAt])
+  @@map("player")
+}
+
+model Item {
+  id          String             @id @db.VarChar(64)
+  name        String
+  description String             @default("")
+  category    ItemCategory       @default(RESOURCE)
+  rarity      ItemRarity         @default(COMMON)
+  sellPrice   Int                @default(0) @map("sell_price")
+  buyPrice    Int                @default(0) @map("buy_price")
+  emojiName   String             @map("emoji_name")
+  stackable   Boolean            @default(true)
+  maxStack    Int                @default(9999) @map("max_stack")
+  isActive    Boolean            @default(true) @map("is_active")
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz
+  inventory   Inventory[]
+  miningOps   MiningOperation[]
+
+  @@index([category])
+  @@index([rarity])
+  @@index([isActive])
+  @@map("item")
+}
+
+model Inventory {
+  id        String   @id @default(uuid()) @db.Uuid
+  playerId  String   @map("player_id") @db.Uuid
+  itemId    String   @map("item_id") @db.VarChar(64)
+  quantity  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([playerId, itemId])
+  @@index([itemId])
+  @@map("inventory")
+}
+
+model Equipment {
+  id               String            @id @db.VarChar(64)
+  name             String
+  description      String            @default("")
+  price            Int               @default(0)
+  miningMultiplier Float             @default(1) @map("mining_multiplier")
+  requiredLevel    Int               @default(1) @map("required_level")
+  isActive         Boolean           @default(true) @map("is_active")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  playersUsing     Player[]          @relation("CurrentEquipment")
+  ownedBy          PlayerEquipment[]
+
+  @@index([isActive])
+  @@map("equipment")
+}
+
+model PlayerEquipment {
+  id          String    @id @default(uuid()) @db.Uuid
+  playerId    String    @map("player_id") @db.Uuid
+  equipmentId String    @map("equipment_id") @db.VarChar(64)
+  acquiredAt  DateTime  @default(now()) @map("acquired_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  player      Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  equipment   Equipment @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+
+  @@unique([playerId, equipmentId])
+  @@index([playerId])
+  @@map("player_equipment")
+}
+
+model Transaction {
+  id           String          @id @default(uuid()) @db.Uuid
+  playerId     String          @map("player_id") @db.Uuid
+  type         TransactionType
+  // Signed: positive adds money, negative removes money.
+  amount       Int
+  balanceAfter Int             @map("balance_after")
+  description  String
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  player       Player          @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([playerId, createdAt])
+  @@index([type, createdAt])
+  @@index([createdAt])
+  @@map("transaction")
+}
+
+model PlayerStats {
+  playerId            String   @id @map("player_id") @db.Uuid
+  totalMined          Int      @default(0) @map("total_mined")
+  totalItemsCollected Int      @default(0) @map("total_items_collected")
+  totalMoneyEarned    Int      @default(0) @map("total_money_earned")
+  totalMoneySpent     Int      @default(0) @map("total_money_spent")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  player              Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@map("player_stats")
+}
+
+model GameConfig {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique
+  value     Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("game_config")
+}
+
+// Append-only history of administrative changes. No foreign key to User, so it stays.
+model AuditLog {
+  id              String      @id @default(uuid()) @db.Uuid
+  administratorId String      @map("administrator_id") @db.Uuid
+  adminUsername   String      @map("admin_username")
+  action          AuditAction
+  targetType      String?     @map("target_type")
+  targetId        String?     @map("target_id")
+  metadata        Json?
+  reason          String?
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([createdAt])
+  @@index([administratorId, createdAt])
+  @@index([action, createdAt])
+  @@index([targetId, createdAt])
+  @@map("audit_log")
+}
+
+model Cooldown {
+  id        String         @id @default(uuid()) @db.Uuid
+  playerId  String         @map("player_id") @db.Uuid
+  action    CooldownAction
+  expiresAt DateTime       @map("expires_at") @db.Timestamptz
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+  player    Player         @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([playerId, action])
+  @@index([expiresAt])
+  @@map("cooldown")
+}
+
+model MiningOperation {
+  id        String   @id @default(uuid()) @db.Uuid
+  playerId  String   @map("player_id") @db.Uuid
+  itemId    String   @map("item_id") @db.VarChar(64)
+  quantity  Int
+  xp        Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([playerId, createdAt])
+  @@index([createdAt])
+  @@index([itemId])
+  @@map("mining_operation")
+}

@@ -1,0 +1,41 @@
+import { Module } from "@nestjs/common";
+import { AuditService } from "./audit.service";
+import { GameConfigService } from "./config/game-config.service";
+import { CooldownsService } from "./cooldowns/cooldowns.service";
+import { EconomyService } from "./economy/economy.service";
+import { EquipmentService } from "./equipment/equipment.service";
+import { InventoryService } from "./inventory/inventory.service";
+import { ItemsService } from "./items/items.service";
+import { LevelingService } from "./leveling/leveling.service";
+import { MiningService } from "./mining/mining.service";
+import { PlayersService } from "./players/players.service";
+
+// The shared domain layer. REST controllers and the Discord adapter call these
+// services; neither interface calculates rewards or writes game data by itself.
+@Module({
+  providers: [
+    AuditService,
+    GameConfigService,
+    LevelingService,
+    CooldownsService,
+    ItemsService,
+    InventoryService,
+    EconomyService,
+    EquipmentService,
+    PlayersService,
+    MiningService,
+  ],
+  exports: [
+    AuditService,
+    GameConfigService,
+    LevelingService,
+    CooldownsService,
+    ItemsService,
+    InventoryService,
+    EconomyService,
+    EquipmentService,
+    PlayersService,
+    MiningService,
+  ],
+})
+export class GameModule {}

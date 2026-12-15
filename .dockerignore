@@ -1,0 +1,15 @@
+node_modules
+**/node_modules
+**/dist
+**/.vite
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+!.env.docker.example
+coverage
+.jest-cache

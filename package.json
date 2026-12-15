@@ -1,0 +1,23 @@
+{
+  "name": "tycoon-game",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.15.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build:shared": "pnpm --filter @tycoon/shared build",
+    "dev": "pnpm build:shared && pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "db:generate": "pnpm --filter @tycoon/api prisma generate",
+    "db:migrate": "pnpm --filter @tycoon/api prisma migrate dev",
+    "bot": "pnpm --filter @tycoon/discord-bot build && pnpm --filter @tycoon/discord-bot start"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}

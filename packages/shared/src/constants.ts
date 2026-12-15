@@ -1,0 +1,221 @@
+// One source of truth for every limit and name.
+// Mirror of docs/constants.md. Do not add a number in app code.
+
+export const WEB_PORT = 5173;
+export const API_PORT = 3000;
+export const API_PREFIX = "/api/v1";
+export const DEV_WEB_ORIGIN = `http://127.0.0.1:${WEB_PORT}`;
+
+export const SOCKET_PATH = "/socket.io";
+export const SOCKET_NAMESPACE = "/game";
+export const SOCKET_ROOM_PREFIX = "user:";
+export const SOCKET_CLOSE_UNAUTHENTICATED = 4401;
+export const SOCKET_RECONNECT_TRIES = 5;
+export const SOCKET_RECONNECT_DELAY_MS = 1_000;
+export const SOCKET_PING_MS = 25_000;
+
+export const STATE_REVISION_START = 0;
+export const ACTION_ID_TTL_HOURS = 24;
+export const ACTION_TIMEOUT_MS = 5_000;
+export const MAX_PENDING_ACTIONS = 3;
+export const ACTION_RATE_PER_S = 5;
+export const ACTION_RATE_BURST = 20;
+export const EVENTS_PAGE_SIZE = 50;
+export const EVENTS_PAGE_SIZE_MAX = 200;
+
+export const PAGE_SIZE = 20;
+export const PAGE_SIZE_MAX = 100;
+export const JSON_BODY_LIMIT = "16kb";
+export const REQUEST_TIMEOUT_MS = 10_000;
+export const HEALTH_TIMEOUT_MS = 2_000;
+
+export const ACCESS_TOKEN_TTL_S = 900;
+export const REFRESH_TOKEN_TTL_S = 604_800;
+export const PASSWORD_MIN = 8;
+export const PASSWORD_MAX = 72;
+export const USERNAME_MIN = 3;
+export const USERNAME_MAX = 20;
+export const DISPLAY_NAME_MIN = 2;
+export const DISPLAY_NAME_MAX = 24;
+export const GUEST_TTL_DAYS = 30;
+// scrypt from node:crypto. No native module, so it works on Windows as is.
+// N is the OWASP minimum for scrypt, r=8. maxmem must hold 128*N*r bytes.
+export const SCRYPT_PARAMS = {
+  N: 131_072,
+  r: 8,
+  p: 1,
+  keyLen: 64,
+  saltBytes: 16,
+  maxmem: 268_435_456,
+} as const;
+
+// Auth hardening. See SECURITY_BUGS_REPORT.md H1, M1 and L1.
+export const AUTH_RATE_PER_MIN = 10;
+export const LOGIN_MAX_FAILURES = 10;
+export const LOGIN_LOCKOUT_S = 900;
+export const SESSION_ABSOLUTE_TTL_S = 2_592_000; // 30 days
+export const SESSION_RETENTION_DAYS = 30;
+export const CLEANUP_INTERVAL_MS = 3_600_000; // one hour
+
+// Admin panel. The admin flag is set in the database, not through the api.
+export const ADMIN_SEARCH_MIN = 1;
+export const ADMIN_SEARCH_MAX = 24;
+export const ADMIN_SEARCH_LIMIT = 20;
+export const ADMIN_SESSION_LIST = 20;
+export const BAN_REASON_MAX = 200;
+
+// Admin roles. `user.is_admin` stays the gate; `admin_role` narrows the rights.
+export const ADMIN_ROLES = ["OWNER", "ADMINISTRATOR", "MODERATOR", "VIEWER"] as const;
+export const ADMIN_REASON_MAX = 500;
+export const ADMIN_PLAYER_QUERY_MAX = 64;
+export const AUDIT_LOG_PAGE_SIZE = 25;
+export const AUDIT_METADATA_MAX_BYTES = 4_000;
+
+// Game foundation. Values from the AlTycoon specification.
+export const STARTING_MONEY = 100;
+export const STARTING_LEVEL = 1;
+export const STARTING_XP = 0;
+export const MINING_COOLDOWN_S = 30;
+export const MINING_XP = 10;
+export const XP_PER_LEVEL_BASE = 100;
+export const INVENTORY_CAPACITY = 100;
+export const SELL_MULTIPLIER = 1;
+export const DEFAULT_EQUIPMENT_ID = "wooden_pickaxe";
+export const MAX_ITEM_QUANTITY = 1_000_000;
+export const ITEM_ID_MIN = 2;
+export const ITEM_ID_MAX = 32;
+export const ITEM_NAME_MAX = 80;
+export const ITEM_DESCRIPTION_MAX = 500;
+export const ITEM_EMOJI_NAME_MAX = 64;
+export const ITEM_MAX_STACK_MAX = 1_000_000;
+export const ITEM_PRICE_MAX = 1_000_000_000;
+export const EQUIPMENT_MULTIPLIER_MIN = 0.1;
+export const EQUIPMENT_MULTIPLIER_MAX = 100;
+export const EQUIPMENT_LEVEL_MAX = 10_000;
+export const LEADERBOARD_SIZE = 10;
+export const PLAYER_ACTIVE_WINDOW_DAYS = 7;
+export const ANALYTICS_DAYS = 14;
+export const MAX_MINING_WEIGHTS = 100;
+
+export const ITEM_CATEGORIES = ["RESOURCE", "MATERIAL", "TOOL", "MISC"] as const;
+export const ITEM_RARITIES = ["COMMON", "UNCOMMON", "RARE", "VERY_RARE", "LEGENDARY"] as const;
+export const TRANSACTION_TYPES = [
+  "REGISTRATION",
+  "SELL",
+  "PURCHASE",
+  "ADMIN_ADJUSTMENT",
+] as const;
+export const AUDIT_ACTIONS = [
+  "BALANCE_ADJUSTMENT",
+  "ITEM_GRANT",
+  "ITEM_REMOVE",
+  "ITEM_CREATE",
+  "ITEM_UPDATE",
+  "ITEM_DISABLE",
+  "PLAYER_RESTRICT",
+  "PLAYER_UNRESTRICT",
+  "PLAYER_UPDATE",
+  "EQUIPMENT_CREATE",
+  "EQUIPMENT_UPDATE",
+  "EQUIPMENT_DISABLE",
+  "CONFIG_UPDATE",
+  "ADMIN_ACCOUNT_CHANGE",
+] as const;
+
+export const GAME_SETTING_KEYS = {
+  startingMoney: "starting_money",
+  miningCooldownSeconds: "mining_cooldown_seconds",
+  miningXp: "mining_xp",
+  xpPerLevelBase: "xp_per_level_base",
+  inventoryCapacity: "inventory_capacity",
+  sellMultiplier: "sell_multiplier",
+  shopEnabled: "shop_enabled",
+} as const;
+
+export const MINING_WEIGHTS_KEY = "mining_weights";
+
+export const GAME_SETTING_DEFAULTS = {
+  startingMoney: STARTING_MONEY,
+  miningCooldownSeconds: MINING_COOLDOWN_S,
+  miningXp: MINING_XP,
+  xpPerLevelBase: XP_PER_LEVEL_BASE,
+  inventoryCapacity: INVENTORY_CAPACITY,
+  sellMultiplier: SELL_MULTIPLIER,
+  shopEnabled: true,
+} as const;
+
+// Reward weights for the MVP resources. They can be changed in the admin panel.
+export const DEFAULT_MINING_WEIGHTS: Record<string, number> = {
+  stone: 40,
+  coal: 25,
+  copper_ore: 15,
+  iron_ore: 10,
+  gold_ore: 7,
+  diamond: 3,
+};
+
+// Application emoji mapping. The item system stores the emoji name, never its id.
+export const ITEM_EMOJIS: Record<string, string> = {
+  stone: "stone",
+  coal: "coal",
+  copper_ore: "copper_ore",
+  iron_ore: "iron_ore",
+  gold_ore: "gold_ore",
+  diamond: "diamond",
+  iron_bar: "iron_bar",
+  gold_bar: "gold_bar",
+};
+
+export const EQUIPMENT_EMOJIS: Record<string, string> = {
+  wooden_pickaxe: "wooden_pickaxe",
+  stone_pickaxe: "stone_pickaxe",
+  iron_pickaxe: "iron_pickaxe",
+  gold_pickaxe: "gold_pickaxe",
+  diamond_pickaxe: "diamond_pickaxe",
+};
+
+export const FALLBACK_EMOJIS: Record<string, string> = {
+  stone: "🪨",
+  coal: "⚫",
+  copper_ore: "🟠",
+  iron_ore: "🔩",
+  gold_ore: "🟡",
+  diamond: "💎",
+  iron_bar: "🔗",
+  gold_bar: "🪙",
+  wooden_pickaxe: "⛏️",
+  stone_pickaxe: "⛏️",
+  iron_pickaxe: "⛏️",
+  gold_pickaxe: "⛏️",
+  diamond_pickaxe: "⛏️",
+};
+
+export const DISCORD_EMOJI_CACHE_TTL_MS = 5 * 60_000;
+export const DISCORD_ERROR_LIMIT = 20;
+export const DISCORD_SELL_AUTOCOMPLETE_LIMIT = 25;
+export const DISCORD_STATUS_HEARTBEAT_MS = 30_000;
+export const DISCORD_STATUS_STALE_MS = DISCORD_STATUS_HEARTBEAT_MS * 3;
+
+// Command names and descriptions shown on the admin Discord page. The bot app
+// registers the same names with discord.js.
+export const DISCORD_COMMANDS = [
+  { name: "start", description: "Create your AlTycoon account" },
+  { name: "profile", description: "Show your balance, level and pickaxe" },
+  { name: "mine", description: "Mine one resource" },
+  { name: "inventory", description: "Show your inventory" },
+  { name: "sell", description: "Sell one item or everything that can be sold" },
+  { name: "shop", description: "Show pickaxes and buy one" },
+  { name: "leaderboard", description: "Show the top players" },
+] as const;
+
+export const DB_POOL_LIMIT = 5;
+export const DB_POOL_TIMEOUT_S = 10;
+export const DB_STATEMENT_TIMEOUT_S = 5;
+export const DB_RETRY_MAX = 2;
+export const JOB_BATCH_SIZE = 100;
+
+export const QUERY_STALE_MS = 10_000;
+export const QUERY_RETRY = 1;
+export const TOAST_MS = 4_000;
+
+export const REFRESH_COOKIE_NAME = "refresh_token";
