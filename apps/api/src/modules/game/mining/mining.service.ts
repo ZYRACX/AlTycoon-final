@@ -84,10 +84,6 @@ export class MiningService {
       }
       const activeMap = new Map<string, Item>(activeItems.map((item) => [item.id, item]));
       const entries = Object.entries(usableWeights).filter(([id]) => activeMap.has(id));
-      const chosenId = pickWeighted(entries, rng);
-      const item = activeMap.get(chosenId);
-      if (!item) throw new AppError("ACTION_NOT_ALLOWED", "No active resource is available to mine.");
-
       const cooldownExpiresAt = await this.cooldowns.consume(
         tx,
         playerId,
@@ -97,16 +93,22 @@ export class MiningService {
       );
 
       const multiplier = player.currentEquipment?.miningMultiplier ?? 1;
-      const quantity = rollYield(multiplier, rng);
-      await this.inventory.addItemTx(
-        tx,
-        playerId,
-        item,
-        quantity,
-        settings.inventoryCapacity,
-      );
+      const mined = new Map<string, { item: Item; quantity: number }>();
+      let quantity = 0;
+      for (let roll = 0; roll < 10; roll += 1) {
+        const chosenId = pickWeighted(entries, rng);
+        const item = activeMap.get(chosenId);
+        if (!item) throw new AppError("ACTION_NOT_ALLOWED", "No active resource is available to mine.");
+        const yielded = rollYield(multiplier, rng);
+        quantity += yielded;
+        const current = mined.get(item.id);
+        mined.set(item.id, { item, quantity: (current?.quantity ?? 0) + yielded });
+      }
+      for (const { item, quantity: itemQuantity } of mined.values()) {
+        await this.inventory.addItemTx(tx, playerId, item, itemQuantity, settings.inventoryCapacity);
+      }
 
-      const xpGained = settings.miningXp;
+      const xpGained = settings.miningXp * 10;
       const progressed = this.leveling.applyXp(
         player.level,
         player.xp,
@@ -127,27 +129,23 @@ export class MiningService {
         where: { playerId },
         create: {
           playerId,
-          totalMined: 1,
+          totalMined: 10,
           totalItemsCollected: quantity,
         },
         update: {
-          totalMined: { increment: 1 },
+          totalMined: { increment: 10 },
           totalItemsCollected: { increment: quantity },
         },
       });
 
-      await tx.miningOperation.create({
-        data: {
-          playerId,
-          itemId: item.id,
-          quantity,
-          xp: xpGained,
-          createdAt: now,
-        },
-      });
+      for (const { item, quantity: itemQuantity } of mined.values()) {
+        await tx.miningOperation.create({
+          data: { playerId, itemId: item.id, quantity: itemQuantity, xp: settings.miningXp * 10, createdAt: now },
+        });
+      }
 
       return {
-        item: itemView(item),
+        items: [...mined.values()].map(({ item, quantity: itemQuantity }) => ({ item: itemView(item), quantity: itemQuantity })),
         quantity,
         xpGained,
         xp: progressed.xp,

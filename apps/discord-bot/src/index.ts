@@ -194,15 +194,17 @@ async function main(): Promise<void> {
 
     if (name === "mine") {
       const result = await api.mine(identity.discordId);
-      const icon = emoji.format(result.item.emojiName);
       const levelLine = result.leveledUp
         ? `\n**Level up!** You are now level **${result.level}**.`
         : "";
+      const drops = result.items
+        .map(({ item, quantity }) => `${emoji.format(item.emojiName)} **${quantity}x ${item.name}**`)
+        .join("\n");
       await interaction.reply({
         embeds: [
           {
-            title: "Mining result",
-            description: `You mined ${icon} **${result.quantity}x ${result.item.name}**${levelLine}\n+**${result.xpGained} XP** · ${result.xp}/${result.xpToNext} XP\nNext mine: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`,
+            title: "Mining results · 10 rolls",
+            description: `${drops}\n\n+**${result.xpGained} XP** · ${result.xp}/${result.xpToNext} XP${levelLine}\nNext mine: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`,
             color: 0x2dd4bf,
           },
         ],
@@ -357,7 +359,8 @@ async function main(): Promise<void> {
     } else if (name === "mine") {
       const result = await api.mine(identity.discordId);
       const levelLine = result.leveledUp ? ` Level up! You are now level **${result.level}**.` : "";
-      await reply(`You mined ${emoji.format(result.item.emojiName)} **${result.quantity}x ${result.item.name}** · +**${result.xpGained} XP** (${result.xp}/${result.xpToNext} XP).${levelLine} Next mine: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`);
+      const drops = result.items.map(({ item, quantity }) => `${emoji.format(item.emojiName)} **${quantity}x ${item.name}**`).join("\n");
+      await reply(`**Mining results · 10 rolls**\n${drops}\n\n+**${result.xpGained} XP** (${result.xp}/${result.xpToNext} XP).${levelLine} Next mine: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`);
     } else if (name === "inventory") {
       const inv = await api.getInventory(identity.discordId);
       const lines = inv.entries.length === 0 ? "Your inventory is empty. Use `!mine` to find resources." : inv.entries.map((entry) => `${emoji.format(entry.emojiName)} **${entry.name}** — ${entry.quantity} (sells for $${entry.sellPrice} each)`).join("\n");

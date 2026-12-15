@@ -61,7 +61,7 @@ function makeTx(player: unknown = PLAYER) {
       update: jest.fn(async () => ({})),
     },
     item: { findMany: jest.fn(async () => [ITEM]) },
-    playerStats: { upsert: jest.fn(async () => ({ totalMined: 1 })) },
+    playerStats: { upsert: jest.fn(async () => ({ totalMined: 10 })) },
     miningOperation: { create: jest.fn(async () => ({})) },
   };
 }
@@ -133,25 +133,30 @@ describe("mining helpers", () => {
 });
 
 describe("MiningService.mine", () => {
-  it("mines an ore, applies the pickaxe multiplier and awards XP", async () => {
+  it("mines ten weighted drops, applies the pickaxe multiplier and awards XP", async () => {
     const tx = makeTx();
     const { service, consume, addItemTx } = makeService(tx);
 
     const result = await service.mine("p1", NOW, () => 0.1);
 
-    expect(result.item.id).toBe("stone");
-    expect(result.quantity).toBe(2);
-    expect(result.xpGained).toBe(10);
-    expect(result.xp).toBe(10);
-    expect(result.level).toBe(1);
-    expect(result.totalMined).toBe(1);
+    expect(result.items).toEqual([{ item: expect.objectContaining({ id: "stone" }), quantity: 20 }]);
+    expect(result.quantity).toBe(20);
+    expect(result.xpGained).toBe(100);
+    expect(result.xp).toBe(0);
+    expect(result.level).toBe(2);
+    expect(result.leveledUp).toBe(true);
+    expect(result.totalMined).toBe(10);
     expect(consume).toHaveBeenCalledTimes(1);
     expect(addItemTx).toHaveBeenCalledTimes(1);
+    expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", ITEM, 20, 100);
     const calls = tx.player.update.mock.calls as unknown as [
       { data: { xp: number; level: number; lastActiveAt: Date } },
     ][];
-    expect(calls[0]?.[0]?.data).toEqual({ xp: 10, level: 1, lastActiveAt: NOW });
+    expect(calls[0]?.[0]?.data).toEqual({ xp: 0, level: 2, lastActiveAt: NOW });
     expect(tx.miningOperation.create).toHaveBeenCalledTimes(1);
+    expect(tx.miningOperation.create).toHaveBeenCalledWith({
+      data: { playerId: "p1", itemId: "stone", quantity: 20, xp: 100, createdAt: NOW },
+    });
   });
 
   it("levels up when the XP passes the threshold", async () => {
@@ -162,7 +167,7 @@ describe("MiningService.mine", () => {
 
     expect(result.level).toBe(2);
     expect(result.leveledUp).toBe(true);
-    expect(result.xp).toBe(5);
+    expect(result.xp).toBe(95);
     expect(result.xpToNext).toBe(200);
   });
 

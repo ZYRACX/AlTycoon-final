@@ -261,7 +261,7 @@ export type MiningOperationView = {
 };
 
 export type MiningResult = {
-  item: ItemView;
+  items: Array<{ item: ItemView; quantity: number }>;
   quantity: number;
   xpGained: number;
   xp: number;
