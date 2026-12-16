@@ -6,8 +6,6 @@ import {
   ReceiptText,
   Users,
 } from "lucide-react";
-import type { ReactNode } from "react";
-import { HorizontalBars, LineChart } from "@/components/admin/charts";
 import {
   Badge,
   EmptyBlock,
@@ -19,28 +17,11 @@ import {
   Table,
 } from "@/components/admin/primitives";
 import { adminErrorText } from "@/features/admin/errors";
-import { useAnalytics, useDashboardOverview } from "@/features/admin/hooks/useDashboard";
-import { formatDate, formatDay, formatMoney, formatNumber } from "@/lib/format";
-
-function ChartCard({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description?: string;
-  children: ReactNode;
-}) {
-  return (
-    <Panel title={title} description={description}>
-      {children}
-    </Panel>
-  );
-}
+import { useDashboardOverview } from "@/features/admin/hooks/useDashboard";
+import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 
 export function DashboardSection() {
   const overview = useDashboardOverview();
-  const analytics = useAnalytics();
 
   const data = overview.data;
 
@@ -117,82 +98,6 @@ export function DashboardSection() {
               </div>
             </div>
           </Panel>
-
-          {analytics.isLoading ? <LoadingBlock rows={4} /> : null}
-          {analytics.isError ? (
-            <ErrorBlock
-              message={adminErrorText(analytics.error)}
-              onRetry={() => analytics.refetch()}
-            />
-          ) : null}
-          {analytics.data ? (
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-              <ChartCard title="Player registration trends" description="New accounts per day, last 14 days">
-                <LineChart
-                  title="Player registrations per day"
-                  data={analytics.data.registrations.map((point) => ({
-                    label: formatDay(point.date),
-                    value: point.count,
-                  }))}
-                />
-              </ChartCard>
-
-              <ChartCard title="Daily active players" description="Players with a transaction or mining op">
-                <LineChart
-                  title="Daily active players"
-                  accentClass="text-sky-400"
-                  data={analytics.data.activePlayers.map((point) => ({
-                    label: formatDay(point.date),
-                    value: point.count,
-                  }))}
-                />
-              </ChartCard>
-
-              <ChartCard title="Mining activity" description="Mining operations per day">
-                <LineChart
-                  title="Mining activity per day"
-                  accentClass="text-amber-400"
-                  data={analytics.data.miningActivity.map((point) => ({
-                    label: formatDay(point.date),
-                    value: point.count,
-                  }))}
-                />
-              </ChartCard>
-
-              <ChartCard title="Economy transaction volume" description="Transaction count and money moved per day">
-                <LineChart
-                  title="Economy transaction volume"
-                  accentClass="text-violet-400"
-                  data={analytics.data.transactionVolume.map((point) => ({
-                    label: formatDay(point.date),
-                    value: point.volume,
-                  }))}
-                />
-              </ChartCard>
-
-              <ChartCard title="Money circulation over time" description="Net money change per day">
-                <LineChart
-                  title="Money circulation over time"
-                  accentClass="text-emerald-400"
-                  data={analytics.data.moneyCirculation.map((point) => ({
-                    label: formatDay(point.date),
-                    value: point.netFlow,
-                  }))}
-                />
-              </ChartCard>
-
-              <ChartCard title="Item collection distribution" description="Total quantity owned per item">
-                <HorizontalBars
-                  title="Item collection distribution"
-                  data={analytics.data.itemDistribution.map((row) => ({
-                    label: row.name,
-                    value: row.quantity,
-                    hint: row.rarity.toLowerCase().replace("_", " "),
-                  }))}
-                />
-              </ChartCard>
-            </div>
-          ) : null}
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <Panel title="Recent player registrations">

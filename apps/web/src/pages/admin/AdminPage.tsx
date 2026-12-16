@@ -68,25 +68,36 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
-    label: "Game management",
+    label: "Players",
     items: [
       { id: "players", label: "Players", icon: Users },
-      { id: "items", label: "Items", icon: Package },
       { id: "inventory", label: "Inventory", icon: Boxes },
-      { id: "economy", label: "Economy", icon: Coins },
-      { id: "mining", label: "Mining", icon: Pickaxe },
-      { id: "manufacturing", label: "Manufacturing", icon: Factory },
-      { id: "equipment", label: "Equipment", icon: Wrench },
-      { id: "marketplace", label: "Marketplace", icon: Store },
     ],
   },
   {
-    label: "System",
+    label: "Game content",
+    items: [
+      { id: "items", label: "Items", icon: Package },
+      { id: "mining", label: "Mining", icon: Pickaxe },
+      { id: "manufacturing", label: "Manufacturing", icon: Factory },
+      { id: "equipment", label: "Equipment", icon: Wrench },
+    ],
+  },
+  {
+    label: "Economy",
+    items: [{ id: "economy", label: "Economy", icon: Coins }],
+  },
+  {
+    label: "Operations",
     items: [
       { id: "discord", label: "Discord", icon: Bot },
       { id: "audit-logs", label: "Activity logs", icon: ScrollText },
       { id: "settings", label: "Settings", icon: Settings },
     ],
+  },
+  {
+    label: "Coming soon",
+    items: [{ id: "marketplace", label: "Marketplace", icon: Store }],
   },
 ];
 
@@ -207,7 +218,12 @@ export function AdminPage({
                         )}
                       >
                         <Icon className="size-4 shrink-0" />
-                        {item.label}
+                        <span className="min-w-0 flex-1 text-left">{item.label}</span>
+                        {item.id === "marketplace" ? (
+                          <span className="rounded border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-amber-300">
+                            Soon
+                          </span>
+                        ) : null}
                       </button>
                     </li>
                   );
