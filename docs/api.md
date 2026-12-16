@@ -518,6 +518,8 @@ Role column. Responses use the shared types in `packages/shared/src/types`.
 | GET | `/admin/mining/config` | any | cooldown, mining XP, weights, resource list |
 | PATCH | `/admin/mining/config` | OWNER, ADMINISTRATOR | `{ cooldownSeconds?, miningXp?, weights?, reason? }` |
 | GET | `/admin/mining/statistics` | any | total operations, distribution, recent operations |
+| GET | `/admin/manufacturing/config` | any | current `ManufacturingConfigView` with the recipe list |
+| PATCH | `/admin/manufacturing/config` | OWNER, ADMINISTRATOR | `{ recipes: [{ id, inputItemId, outputItemId, inputQuantity, outputQuantity, durationSeconds, byproductItemId, byproductChancePercent, byproductQuantity, isActive }], reason? }` (replaces the recipe list) |
 | GET | `/admin/equipment` | any | `{ equipment: EquipmentView[] }` |
 | GET | `/admin/equipment/:id` | any | one equipment |
 | POST | `/admin/equipment` | OWNER, ADMINISTRATOR | create |
@@ -556,6 +558,9 @@ other caller and validate all input with shared zod schemas.
 | POST | `/bot/players/start` | `{ discordId, username?, displayName? }` | find or create the global account; returns `{ profile, created }` |
 | GET | `/bot/players/:discordId` | — | player profile; banned players get `ACCOUNT_BANNED` |
 | POST | `/bot/players/:discordId/mine` | — | one mining operation |
+| GET | `/bot/players/:discordId/manufacturing` | — | `ManufacturingStatusView`: recipe list with item names and the player's job, if one exists |
+| POST | `/bot/players/:discordId/manufacturing/start` | `{ recipeId, quantity? }` | consume the total input and start one job for `quantity` batches; `ManufacturingStatusView` |
+| POST | `/bot/players/:discordId/manufacturing/collect` | — | collect a ready job; `ManufacturingCollectResult` with `output` item/quantity and `byproduct` item/quantity or `null` (byproduct is rolled once per batch) |
 | GET | `/bot/players/:discordId/inventory` | — | inventory and capacity |
 | POST | `/bot/players/:discordId/sell` | `{ itemId?, quantity? }` | sell one item stack, or all items when `itemId` is omitted |
 | GET | `/bot/shop` | — | `{ enabled, equipment }` |

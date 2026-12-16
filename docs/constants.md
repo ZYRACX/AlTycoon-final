@@ -181,10 +181,16 @@ Web (`apps/web/.env`):
 | `DISCORD_ERROR_LIMIT` | `20` | recent Discord errors kept in memory |
 | `DISCORD_STATUS_HEARTBEAT_MS` | `30000` | bot status report and refresh-request interval |
 | `DISCORD_STATUS_STALE_MS` | `90000` | no report for this long = bot shown as disconnected |
-| `DISCORD_COMMANDS` | `start`, `profile`, `mine`, `inventory`, `sell`, `shop`, `leaderboard` | slash commands shown on the admin page |
+| `DISCORD_COMMANDS` | `start`, `profile`, `mine`, `manufacture`, `inventory`, `sell`, `shop`, `leaderboard`, `status` | slash commands shown on the admin page |
 | `ADMIN_ROLES` | `OWNER`, `ADMINISTRATOR`, `MODERATOR`, `VIEWER` | admin roles |
 | `GAME_SETTING_KEYS` | `starting_money`, `mining_cooldown_seconds`, `mining_xp`, `xp_per_level_base`, `inventory_capacity`, `sell_multiplier`, `shop_enabled` | config keys |
 | `DEFAULT_MINING_WEIGHTS` | stone 40, coal 25, copper_ore 15, iron_ore 10, gold_ore 7, diamond 3 | default reward weights |
+| `MANUFACTURING_CONFIG_KEY` | `manufacturing_config` | `game_config` key for manufacturing |
+| `MANUFACTURING_DEFAULT_RECIPES` | `pure_iron` (60 s, 25% coal), `pure_copper` (90 s, 20% coal), `pure_gold` (120 s, 10% coal) | default manufacturing recipes |
+| `MANUFACTURING_RECIPES_MAX` | `50` | most recipes in the config |
+| `MANUFACTURING_RECIPE_ID_MAX` | `32` | longest recipe id |
+| `MANUFACTURING_DURATION_S_MAX` | `86400` | longest accepted manufacturing duration |
+| `MANUFACTURING_QUANTITY_MAX` | `1000` | largest accepted batch quantity |
 
 ## 10. Naming conventions
 

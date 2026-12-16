@@ -62,13 +62,18 @@ a later heartbeat.
 | `/start` | Find or create the player account. |
 | `/profile` | Read profile, equipment, XP and player stats. |
 | `/mine` | Run one atomic mining operation. |
+| `/manufacture [recipe] [quantity]` | Read the job state. With no job: list recipes when no recipe is given, or start the chosen recipe for `quantity` batches (default 1). With a job: collect it when ready, or show remaining time. Recipe autocomplete lists active recipes. |
 | `/inventory` | Read inventory and capacity. |
 | `/sell` | Sell a selected item/quantity or all saleable inventory. Item choices use inventory autocomplete. |
 | `/shop` | Read active equipment; a select menu buys an item or equips an already owned one. |
 | `/leaderboard` | Read top players sorted by money, XP or level. |
+| `/status` | Call `GET /health` (checks the API and the database) and report bot uptime and gateway ping. |
 
 Message commands use the same names with the `!` prefix: `!start`, `!profile`,
-`!mine`, `!inventory`, `!sell`, `!shop` and `!leaderboard`. `!sell [item] [amount]`
+`!mine`, `!manufacture`, `!inventory`, `!sell`, `!shop`, `!leaderboard` and
+`!status`. `!manufacture <recipe> [quantity]` starts a recipe job, for example
+`!manufacture pure_iron 5`; it also accepts the output item id such as
+`iron_bar`. With no job and no recipe it lists recipes. `!sell [item] [amount]`
 accepts an item name or ID and an optional positive quantity; omitting the item
 sells all saleable inventory. `!leaderboard [money|xp|level]` selects the sort.
 Aliases can be added per command in `MESSAGE_COMMANDS` in the bot's

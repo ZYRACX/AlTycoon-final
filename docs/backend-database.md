@@ -36,8 +36,12 @@ The following game changes use one PostgreSQL transaction per operation:
   adds inventory, updates XP/level/stats and records the mining operation.
 - Selling locks the player row, removes inventory, credits money and writes a
   transaction and player statistics.
-- Buying equipment checks shop availability, player level, funds and ownership,
-  then records the purchase and equips the item atomically.
+- Starting manufacturing locks the player row, checks for an existing job and
+  the active recipe, removes the total input from inventory and inserts the job
+  snapshot atomically.
+- Collecting manufacturing locks the player row, checks that the job is ready,
+  adds the total output and the optional byproduct count (rolled once per batch)
+  to inventory and deletes the job atomically.
 - Admin inventory, balance, equipment, item and settings changes record their
   associated audit entries in the same transaction where applicable.
 

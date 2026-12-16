@@ -50,7 +50,55 @@ The cooldown row is per `(playerId, MINING)`. While it is active the backend
 answers `COOLDOWN_ACTIVE` with the remaining seconds. A failed mine (for example
 a full inventory) rolls back the whole transaction, including the cooldown.
 
-## 3. Inventory
+## 3. Manufacturing
+
+Manufacturing turns an ore into pure metal after a processing time. Recipes are
+stored as a list in `game_config` under `manufacturing_config` and editable in
+the admin panel. Each recipe has an `id` (used in Discord), an input item and
+quantity, an output item and quantity, a time per batch, a byproduct item,
+chance and quantity per batch, and an `isActive` flag. Default recipes:
+
+| Recipe id | Input | Output | Time per batch | Byproduct | Chance |
+| --- | --- | --- | ---: | --- | ---: |
+| `pure_iron` | 1x Iron Ore (`iron_ore`) | 1x Iron Bar (`iron_bar`) | 60 s | 1x `coal` | 25% |
+| `pure_copper` | 1x Copper Ore (`copper_ore`) | 1x Copper Bar (`copper_bar`) | 90 s | 1x `coal` | 20% |
+| `pure_gold` | 1x Gold Ore (`gold_ore`) | 1x Gold Bar (`gold_bar`) | 120 s | 1x `coal` | 10% |
+
+Rules:
+
+- A player has at most one manufacturing job at a time.
+- The job quantity is the number of batches (default `1`, range `1` to `1000`).
+  Total input is `inputQuantity × quantity`. Total output is `outputQuantity ×
+  quantity`. Total time is `durationSeconds × quantity`.
+- Starting a job locks the player row and removes the total input from
+  inventory in the same transaction. The job stores a copy of the chosen recipe,
+  the batch count, `startedAt` and `readyAt = startedAt + total time seconds`.
+- An unknown or disabled recipe id is refused with `NOT_FOUND`. While a job
+  exists, a new start is refused with `ACTION_NOT_ALLOWED`.
+- A job cannot be collected before `readyAt`. Collecting early is refused with
+  `ACTION_NOT_ALLOWED` and the remaining seconds.
+- Collecting a ready job adds the total output in one transaction. Then the
+  backend rolls once per batch: for each batch, if `roll × 100 <
+  byproductChancePercent`, that batch adds `byproductQuantity` of the byproduct
+  item. Chance `0` never gives a byproduct. An inactive or missing byproduct
+  item gives no byproduct.
+- Collecting checks inventory capacity and stack limits. If an item does not
+  fit, the transaction rolls back and the job stays for a later collect.
+- A banned player cannot start or collect a job.
+- The job row is deleted after a successful collect.
+
+In Discord, `/manufacture recipe:<id> quantity:<n>` (and `!manufacture <id>
+[quantity]`, for example `!manufacture pure_iron 5`) checks the player state:
+
+- No job and no recipe given: show the list of active recipes.
+- No job and a recipe given: start that recipe for the given number of batches.
+- Job ready: collect the output and roll the byproducts.
+- Job still running: show the remaining time until collection.
+
+Recipe autocomplete lists active recipes. The bot formats the result. The API
+decides every reward and chance.
+
+## 4. Inventory
 
 - Items are stackable resources with a per-item `maxStack` (default 9999).
 - Total inventory capacity is configurable (default 100 total units).
@@ -58,14 +106,14 @@ a full inventory) rolls back the whole transaction, including the cooldown.
 - Removing more than owned answers `INSUFFICIENT_ITEMS`.
 - Empty stacks are deleted.
 
-## 4. Leveling
+## 5. Leveling
 
 Required XP for the next level is `xpPerLevelBase × currentLevel`
 (default base 100: 100 XP at level 1, 200 XP at level 2, and so on).
 One mining operation gives `miningXp` XP (default 10). Overflow XP carries into
 the next level and a single action can cross several levels.
 
-## 5. Equipment and shop
+## 6. Equipment and shop
 
 | Equipment ID | Name | Price | Multiplier | Required level |
 | --- | --- | ---: | ---: | ---: |
@@ -81,7 +129,7 @@ Discord shop then equips that item. The shop can be disabled in settings.
 Equipment metadata, prices, multipliers, unlock levels and availability are
 editable through admin endpoints.
 
-## 6. Selling
+## 7. Selling
 
 - `/sell item:<id> amount:<n>` sells that many of one item.
 - `/sell item:<id>` sells all of that item.
@@ -90,24 +138,26 @@ editable through admin endpoints.
 - Sales create one `SELL` transaction per sale action and credit money in the
   same transaction as the inventory removal.
 
-## 7. Discord commands
+## 8. Discord commands
 
 | Command | Purpose |
 | --- | --- |
 | `/start` | Create the global account, or show a welcome back message |
 | `/profile` | Money, level, XP, pickaxe and basic statistics |
 | `/mine` | Mine one resource with cooldown and equipment multiplier |
+| `/manufacture [recipe] [quantity]` | List recipes, start a recipe job, or collect a ready job |
 | `/inventory` | Inventory list and capacity |
 | `/sell [item] [amount]` | Sell one item, one stack or everything eligible |
 | `/shop` | Show pickaxes and open a select menu to buy or equip |
 | `/leaderboard [sort]` | Top players by money, XP or level |
+| `/status` | Check the API, database and bot. Uses `GET /health` and bot uptime and gateway ping. The reply is ephemeral |
 
 Item autocomplete uses the player's inventory. The bot runs in its own process
 and calls `/api/v1/bot/*` with `BOT_API_SECRET`. Command errors are ephemeral
 and give short player messages; internal exceptions and database details never
 reach Discord.
 
-## 8. Application emojis
+## 9. Application emojis
 
 - Items store `emojiName`, not a Discord emoji ID.
 - The bot fetches application-owned emojis from Discord REST, caches them
@@ -117,13 +167,16 @@ reach Discord.
   seconds. The admin Discord screen lists name, ID, animated flag, availability
   and the mapped game item, and can request a refresh on the next heartbeat.
 
-## 9. Settings
+## 10. Settings
 
 Editable in the admin panel, persisted in `game_config`, audited on every
 change: `startingMoney`, `miningCooldownSeconds`, `miningXp`, `xpPerLevelBase`,
-`inventoryCapacity`, `sellMultiplier`, `shopEnabled`, and `mining_weights`.
+`inventoryCapacity`, `sellMultiplier`, `shopEnabled`, `mining_weights` and
+`manufacturing_config` (the recipe list: `id`, `inputItemId`, `outputItemId`,
+`inputQuantity`, `outputQuantity`, `durationSeconds`, `byproductItemId`,
+`byproductChancePercent`, `byproductQuantity`, `isActive`).
 
-## 10. Rejected cases and error codes
+## 11. Rejected cases and error codes
 
 | Case | Code |
 | --- | --- |
@@ -134,12 +187,13 @@ change: `startingMoney`, `miningCooldownSeconds`, `miningXp`, `xpPerLevelBase`,
 | Not enough items | `INSUFFICIENT_ITEMS` |
 | Inventory or stack full | `INVENTORY_FULL` |
 | Equipment already owned | `ALREADY_OWNED` |
-| Disabled/unsupported action | `ACTION_NOT_ALLOWED` |
+| Unknown or disabled recipe | `NOT_FOUND` |
+| Disabled/unsupported action, active job, or job not ready | `ACTION_NOT_ALLOWED` |
 | Duplicate item/equipment id | `ITEM_EXISTS` |
 
-## 11. Not in the MVP
+## 12. Not in the MVP
 
-Player-to-player marketplace listings, crafting, energy timers, server-specific
-Discord configuration and guild-level leaderboards are not implemented. The
-Marketplace dashboard page is an explicit empty state, not mock data.
-
+Player-to-player marketplace listings, item crafting, energy timers,
+server-specific Discord configuration and guild-level leaderboards are not
+implemented. The Marketplace dashboard page is an explicit empty state, not
+mock data.

@@ -48,8 +48,9 @@ database and pgAdmin's saved configuration.
    `altycoon_stack_pgdata` volume. It does not copy data from a separately
    installed/local PostgreSQL instance.
 
-5. Open <http://127.0.0.1:8080> for the AlTycoon admin panel and
-   <http://127.0.0.1:5050> for pgAdmin (or the configured `PGADMIN_PORT`). Sign
+5. Open <http://127.0.0.1:8080> for the AlTycoon admin panel (or the
+   configured `WEB_PORT`) and <http://127.0.0.1:5050> for pgAdmin (or the
+   configured `PGADMIN_PORT`). Sign
    into pgAdmin with `PGADMIN_DEFAULT_EMAIL` and `PGADMIN_DEFAULT_PASSWORD`.
    Register a server with host `altycoon-db`, port `5432`, maintenance database
    `altycoon`, username `altycoon`, and the `POSTGRES_PASSWORD` value. Use the
@@ -113,7 +114,11 @@ already owns port 5432 unless you change the port mapping deliberately.
 ## Discord setup
 
 On startup the bot registers the global slash commands `/start`, `/profile`,
-`/mine`, `/inventory`, `/sell`, `/shop` and `/leaderboard`. It reports status
+`/mine`, `/manufacture`, `/inventory`, `/sell`, `/shop`, `/leaderboard` and
+`/status`. `/manufacture [recipe] [quantity]` lists recipes, starts a recipe
+job (for example `/manufacture recipe:pure_iron quantity:5`), or collects a
+ready job. `/status`
+checks the API, the database and the bot. It reports status
 to the API on startup and every 30 seconds. The admin Discord page shows the
 last report and command count.
 
@@ -122,7 +127,7 @@ Unicode fallbacks in `packages/shared/src/constants.ts`. To upload custom
 emojis, use the Discord Developer Portal and these names:
 
 ```text
-stone, coal, copper_ore, iron_ore, gold_ore, diamond, iron_bar, gold_bar,
+stone, coal, copper_ore, iron_ore, gold_ore, diamond, iron_bar, copper_bar, gold_bar,
 wooden_pickaxe, stone_pickaxe, iron_pickaxe, gold_pickaxe, diamond_pickaxe
 ```
 

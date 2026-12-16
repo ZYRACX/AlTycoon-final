@@ -107,7 +107,7 @@ Indexes: `category`, `rarity`, `is_active`.
 ### game_config
 
 `id uuid pk`, `key text unique`, `value jsonb`. Settings keys are in
-`GAME_SETTING_KEYS` plus `mining_weights`.
+`GAME_SETTING_KEYS` plus `mining_weights` and `manufacturing_config`.
 
 ### audit_log
 
@@ -128,6 +128,32 @@ to user, so history survives account deletion. Indexes: `created_at`,
 `id uuid pk`, `player_id fk cascade`, `item_id fk restrict`, `quantity int`,
 `xp int`. Indexes: `(player_id, created_at)`, `created_at`, `item_id`.
 
+### manufacturing_job (migrations `manufacturing_system`, `manufacturing_recipes`)
+
+One active manufacturing job per player. The job stores a copy of the recipe
+it started with, so later admin changes do not alter a running job.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| id | uuid pk | |
+| player_id | uuid | unique, fk player, `on delete cascade` |
+| recipe_id | varchar(64) | recipe id at start, for example `pure_iron` |
+| batches | int | number of batches, default 1 |
+| input_item_id | varchar(64) | fk item, `on delete restrict` |
+| input_quantity | int | total input consumed at start |
+| output_item_id | varchar(64) | fk item, `on delete restrict` |
+| output_quantity | int | total output on collect |
+| byproduct_item_id | varchar(64) null | fk item, `on delete set null` |
+| byproduct_chance_percent | int | 0 to 100 per batch |
+| byproduct_quantity | int | units per successful batch roll |
+| started_at, ready_at | timestamptz | ready_at = started_at + time × batches |
+
+The `manufacturing_system` migration seeded the old single-recipe
+`manufacturing_config`. The `manufacturing_recipes` migration adds `recipe_id`
+and `batches`, adds the `copper_bar` item, and converts `manufacturing_config`
+to `{ "recipes": [...] }` with `pure_iron`, `pure_copper` and `pure_gold`
+(keeping old Iron Ore values in `pure_iron`).
+
 ### user change
 
 `user.admin_role enum AdminRole null` was added. `user.is_admin` remains the gate;
@@ -135,7 +161,8 @@ a row with `is_admin = true` and no role is treated as `OWNER`.
 
 ### Seed data
 
-The migration inserts the starter resources/materials, the five pickaxes and
+The migrations insert the starter resources/materials (including `copper_bar`),
+ the five pickaxes and
 the default `game_config` rows with `ON CONFLICT DO NOTHING`, so existing admin
 edits and data are preserved.
 

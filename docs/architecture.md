@@ -48,7 +48,7 @@ apps/api/src/
 │   ├── auth/     # username/password accounts, sessions, JWT guards, cleanup
 │   ├── admin/    # dashboard, player management, config, audit, bot status
 │   ├── bot/      # secret-protected adapter endpoints for Discord
-│   ├── game/     # players, mining, inventory, economy, equipment, leveling
+│   ├── game/     # players, mining, manufacturing, inventory, economy, equipment, leveling
 │   ├── health/   # database readiness endpoint
 │   ├── state/    # reserved for future state API
 │   └── actions/  # reserved for future action API
@@ -60,8 +60,8 @@ Game services own business rules and transactions. Admin and bot controllers
 call those same services. Prisma is only used in the API. The bot authenticates
 with `Authorization: Bearer <BOT_API_SECRET>` on `/api/v1/bot/*`.
 
-The current game is service based: player operations are mining, selling,
-buying/equipping equipment and reading inventory/profile/leaderboard. The
+The current game is service based: player operations are mining, manufacturing,
+selling, buying/equipping equipment and reading inventory/profile/leaderboard. The
 `/state`, `/actions` and event replay contracts in `api.md` are reserved and
 not implemented. The Socket.IO gateway currently authenticates its handshake
 and joins a user room; state synchronization event handlers are future work.
@@ -80,8 +80,12 @@ separate deployments.
 
 ## 5. Discord player interface
 
-`apps/discord-bot` registers seven global commands: `/start`, `/profile`,
-`/mine`, `/inventory`, `/sell`, `/shop` and `/leaderboard`. `/sell` uses item
+`apps/discord-bot` registers nine global commands: `/start`, `/profile`,
+`/mine`, `/manufacture`, `/inventory`, `/sell`, `/shop`, `/leaderboard` and
+`/status`. `/manufacture <recipe> [quantity]` lists recipes, starts a recipe job,
+ or collects a ready job.
+`/status`
+checks the API health route, the database and the bot. `/sell` uses item
 autocomplete and can sell a selected stack or all saleable items. `/shop`
 returns an ephemeral select menu; choosing an item buys it or equips it when
 already owned. All outcomes come from API responses.
