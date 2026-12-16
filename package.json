@@ -15,7 +15,11 @@
     "lint": "pnpm -r lint",
     "db:generate": "pnpm --filter @tycoon/api prisma generate",
     "db:migrate": "pnpm --filter @tycoon/api prisma migrate dev",
-    "bot": "pnpm --filter @tycoon/discord-bot build && pnpm --filter @tycoon/discord-bot start"
+    "bot": "pnpm --filter @tycoon/discord-bot build && pnpm --filter @tycoon/discord-bot start",
+    "docker:web": "docker compose --env-file .env.docker up -d --build web",
+    "docker:api": "docker compose --env-file .env.docker up -d --build api",
+    "docker:discord": "docker compose --env-file .env.docker --profile discord up -d --build discord-bot",
+    "docker:all": "docker compose --env-file .env.docker --profile discord up -d --build"
   },
   "devDependencies": {
     "typescript": "^5.7.2"
