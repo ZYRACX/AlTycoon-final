@@ -18,6 +18,11 @@ import {
   ITEM_RARITIES,
   MAX_ITEM_QUANTITY,
   MAX_MINING_WEIGHTS,
+  MANUFACTURING_DURATION_S_MAX,
+  MANUFACTURING_DURATION_S_MIN,
+  MANUFACTURING_QUANTITY_MAX,
+  MANUFACTURING_RECIPE_ID_MAX,
+  MANUFACTURING_RECIPES_MAX,
   PAGE_SIZE,
   PAGE_SIZE_MAX,
   TRANSACTION_TYPES,
@@ -209,6 +214,40 @@ export const MiningConfigUpdateSchema = z
     "Give at least one field to change.",
   );
 
+export const ManufacturingRecipeIdSchema = ItemIdSchema.max(MANUFACTURING_RECIPE_ID_MAX);
+
+export const ManufacturingRecipeInputSchema = z
+  .object({
+    id: ManufacturingRecipeIdSchema,
+    inputItemId: ItemIdSchema,
+    outputItemId: ItemIdSchema,
+    inputQuantity: z.number().int().min(1).max(MANUFACTURING_QUANTITY_MAX),
+    outputQuantity: z.number().int().min(1).max(MANUFACTURING_QUANTITY_MAX),
+    durationSeconds: z
+      .number()
+      .int()
+      .min(MANUFACTURING_DURATION_S_MIN)
+      .max(MANUFACTURING_DURATION_S_MAX),
+    byproductItemId: ItemIdSchema.nullable(),
+    byproductChancePercent: z.number().int().min(0).max(100),
+    byproductQuantity: z.number().int().min(1).max(MANUFACTURING_QUANTITY_MAX),
+    isActive: z.boolean(),
+  })
+  .strict();
+
+export const ManufacturingConfigUpdateSchema = z
+  .object({
+    recipes: z
+      .array(ManufacturingRecipeInputSchema)
+      .max(MANUFACTURING_RECIPES_MAX, `At most ${MANUFACTURING_RECIPES_MAX} recipes.`)
+      .refine(
+        (recipes) => new Set(recipes.map((recipe) => recipe.id)).size === recipes.length,
+        "Each recipe id must be unique.",
+      ),
+    reason: z.string().trim().max(ADMIN_REASON_MAX).optional(),
+  })
+  .strict();
+
 export const EconomyConfigUpdateSchema = z
   .object({
     startingMoney: z.number().int().min(0).max(ITEM_PRICE_MAX).optional(),
@@ -278,6 +317,8 @@ export type InventoryListQueryInput = z.infer<typeof InventoryListQuerySchema>;
 export type InventoryHistoryQueryInput = z.infer<typeof InventoryHistoryQuerySchema>;
 export type TransactionListQueryInput = z.infer<typeof TransactionListQuerySchema>;
 export type MiningConfigUpdateInput = z.infer<typeof MiningConfigUpdateSchema>;
+export type ManufacturingRecipeInput = z.infer<typeof ManufacturingRecipeInputSchema>;
+export type ManufacturingConfigUpdateInput = z.infer<typeof ManufacturingConfigUpdateSchema>;
 export type EconomyConfigUpdateInput = z.infer<typeof EconomyConfigUpdateSchema>;
 export type SettingsUpdateInput = z.infer<typeof SettingsUpdateSchema>;
 export type AuditLogQueryInput = z.infer<typeof AuditLogQuerySchema>;

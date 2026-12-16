@@ -4,6 +4,7 @@ import {
   Bot,
   Boxes,
   Coins,
+  Factory,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -32,6 +33,7 @@ import { EconomySection } from "./sections/EconomySection";
 import { EquipmentSection } from "./sections/EquipmentSection";
 import { InventorySection } from "./sections/InventorySection";
 import { ItemsSection } from "./sections/ItemsSection";
+import { ManufacturingSection } from "./sections/ManufacturingSection";
 import { MarketplaceSection } from "./sections/MarketplaceSection";
 import { MiningSection } from "./sections/MiningSection";
 import { PlayersSection } from "./sections/PlayersSection";
@@ -47,6 +49,7 @@ type AdminSection =
   | "inventory"
   | "economy"
   | "mining"
+  | "manufacturing"
   | "equipment"
   | "marketplace"
   | "discord"
@@ -72,6 +75,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { id: "inventory", label: "Inventory", icon: Boxes },
       { id: "economy", label: "Economy", icon: Coins },
       { id: "mining", label: "Mining", icon: Pickaxe },
+      { id: "manufacturing", label: "Manufacturing", icon: Factory },
       { id: "equipment", label: "Equipment", icon: Wrench },
       { id: "marketplace", label: "Marketplace", icon: Store },
     ],
@@ -94,6 +98,7 @@ const SECTION_LABEL: Record<AdminSection, string> = {
   inventory: "Inventory",
   economy: "Economy",
   mining: "Mining",
+  manufacturing: "Manufacturing",
   equipment: "Equipment",
   marketplace: "Marketplace",
   discord: "Discord",
@@ -275,6 +280,7 @@ export function AdminPage({
           {section === "inventory" ? <InventorySection /> : null}
           {section === "economy" ? <EconomySection /> : null}
           {section === "mining" ? <MiningSection /> : null}
+          {section === "manufacturing" ? <ManufacturingSection /> : null}
           {section === "equipment" ? <EquipmentSection /> : null}
           {section === "marketplace" ? <MarketplaceSection /> : null}
           {section === "discord" ? <DiscordSection /> : null}

@@ -328,6 +328,61 @@ export type BotStatusAck = {
   refreshEmojis: boolean;
 };
 
+export type ManufacturingRecipeView = {
+  id: string;
+  inputItemId: string;
+  inputItemName: string;
+  outputItemId: string;
+  outputItemName: string;
+  inputQuantity: number;
+  outputQuantity: number;
+  durationSeconds: number;
+  byproductItemId: string | null;
+  byproductItemName: string | null;
+  byproductChancePercent: number;
+  byproductQuantity: number;
+  isActive: boolean;
+};
+
+export type ManufacturingConfigView = {
+  recipes: ManufacturingRecipeView[];
+};
+
+export type ManufacturingJobView = {
+  recipeId: string;
+  batches: number;
+  startedAt: string;
+  readyAt: string;
+  ready: boolean;
+  remainingSeconds: number;
+  inputItemId: string;
+  inputItemName: string;
+  inputQuantity: number;
+  outputItemId: string;
+  outputItemName: string;
+  outputQuantity: number;
+  byproductItemId: string | null;
+  byproductItemName: string | null;
+  byproductChancePercent: number;
+  byproductQuantity: number;
+};
+
+export type ManufacturingStatusView = {
+  config: ManufacturingConfigView;
+  job: ManufacturingJobView | null;
+};
+
+export type ManufacturingItemGrant = {
+  item: ItemView;
+  quantity: number;
+};
+
+export type ManufacturingCollectResult = {
+  output: ManufacturingItemGrant;
+  byproduct: ManufacturingItemGrant | null;
+  collectedAt: string;
+};
+
 export type MiningConfigView = {
   cooldownSeconds: number;
   miningXp: number;

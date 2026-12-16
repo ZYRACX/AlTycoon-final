@@ -134,6 +134,53 @@ export const GAME_SETTING_KEYS = {
 
 export const MINING_WEIGHTS_KEY = "mining_weights";
 
+// Manufacturing: a list of recipes. Each recipe turns one input item into one
+// output item after a set time, with a chance of a byproduct.
+export const MANUFACTURING_CONFIG_KEY = "manufacturing_config";
+export const MANUFACTURING_RECIPES_MAX = 50;
+export const MANUFACTURING_DEFAULT_RECIPES = [
+  {
+    id: "pure_iron",
+    inputItemId: "iron_ore",
+    outputItemId: "iron_bar",
+    inputQuantity: 1,
+    outputQuantity: 1,
+    durationSeconds: 60,
+    byproductItemId: "coal",
+    byproductChancePercent: 25,
+    byproductQuantity: 1,
+    isActive: true,
+  },
+  {
+    id: "pure_copper",
+    inputItemId: "copper_ore",
+    outputItemId: "copper_bar",
+    inputQuantity: 1,
+    outputQuantity: 1,
+    durationSeconds: 90,
+    byproductItemId: "coal",
+    byproductChancePercent: 20,
+    byproductQuantity: 1,
+    isActive: true,
+  },
+  {
+    id: "pure_gold",
+    inputItemId: "gold_ore",
+    outputItemId: "gold_bar",
+    inputQuantity: 1,
+    outputQuantity: 1,
+    durationSeconds: 120,
+    byproductItemId: "coal",
+    byproductChancePercent: 10,
+    byproductQuantity: 1,
+    isActive: true,
+  },
+] as const;
+export const MANUFACTURING_DURATION_S_MIN = 1;
+export const MANUFACTURING_DURATION_S_MAX = 86_400;
+export const MANUFACTURING_QUANTITY_MAX = 1_000;
+export const MANUFACTURING_RECIPE_ID_MAX = 32;
+
 export const GAME_SETTING_DEFAULTS = {
   startingMoney: STARTING_MONEY,
   miningCooldownSeconds: MINING_COOLDOWN_S,
@@ -163,6 +210,7 @@ export const ITEM_EMOJIS: Record<string, string> = {
   gold_ore: "gold_ore",
   diamond: "diamond",
   iron_bar: "iron_bar",
+  copper_bar: "copper_bar",
   gold_bar: "gold_bar",
 };
 
@@ -182,6 +230,7 @@ export const FALLBACK_EMOJIS: Record<string, string> = {
   gold_ore: "🟡",
   diamond: "💎",
   iron_bar: "🔗",
+  copper_bar: "🟫",
   gold_bar: "🪙",
   wooden_pickaxe: "⛏️",
   stone_pickaxe: "⛏️",
@@ -202,10 +251,12 @@ export const DISCORD_COMMANDS = [
   { name: "start", description: "Create your AlTycoon account" },
   { name: "profile", description: "Show your balance, level and pickaxe" },
   { name: "mine", description: "Mine one resource" },
+  { name: "manufacture", description: "Turn ore into pure metal" },
   { name: "inventory", description: "Show your inventory" },
   { name: "sell", description: "Sell one item or everything that can be sold" },
   { name: "shop", description: "Show pickaxes and buy one" },
   { name: "leaderboard", description: "Show the top players" },
+  { name: "status", description: "Check if the API, database and bot are working" },
 ] as const;
 
 export const DB_POOL_LIMIT = 5;

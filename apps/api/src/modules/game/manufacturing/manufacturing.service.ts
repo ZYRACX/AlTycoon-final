@@ -1,0 +1,283 @@
+import { Injectable } from "@nestjs/common";
+import type { Item, ManufacturingJob } from "@prisma/client";
+import {
+  MANUFACTURING_QUANTITY_MAX,
+  type ManufacturingCollectResult,
+  type ManufacturingConfigUpdateInput,
+  type ManufacturingConfigView,
+  type ManufacturingJobView,
+  type ManufacturingRecipeInput,
+  type ManufacturingRecipeView,
+  type ManufacturingStatusView,
+} from "@tycoon/shared";
+import { AppError } from "../../../common/errors/app-error";
+import { PrismaService } from "../../../prisma/prisma.service";
+import type { AdminActor } from "../game.types";
+import { GameConfigService } from "../config/game-config.service";
+import { InventoryService } from "../inventory/inventory.service";
+import { itemView } from "../mappers";
+
+function jobView(
+  job: ManufacturingJob,
+  names: Record<string, string>,
+  now: Date,
+): ManufacturingJobView {
+  const remainingMs = job.readyAt.getTime() - now.getTime();
+  return {
+    recipeId: job.recipeId,
+    batches: job.batches,
+    startedAt: job.startedAt.toISOString(),
+    readyAt: job.readyAt.toISOString(),
+    ready: remainingMs <= 0,
+    remainingSeconds: Math.max(0, Math.ceil(remainingMs / 1000)),
+    inputItemId: job.inputItemId,
+    inputItemName: names[job.inputItemId] ?? job.inputItemId,
+    inputQuantity: job.inputQuantity,
+    outputItemId: job.outputItemId,
+    outputItemName: names[job.outputItemId] ?? job.outputItemId,
+    outputQuantity: job.outputQuantity,
+    byproductItemId: job.byproductItemId,
+    byproductItemName: job.byproductItemId
+      ? (names[job.byproductItemId] ?? job.byproductItemId)
+      : null,
+    byproductChancePercent: job.byproductChancePercent,
+    byproductQuantity: job.byproductQuantity,
+  };
+}
+
+@Injectable()
+export class ManufacturingService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: GameConfigService,
+    private readonly inventory: InventoryService,
+  ) {}
+
+  private async namesFor(ids: string[]): Promise<Record<string, string>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return {};
+    const rows = await this.prisma.item.findMany({
+      where: { id: { in: unique } },
+      select: { id: true, name: true },
+    });
+    return Object.fromEntries(rows.map((row) => [row.id, row.name]));
+  }
+
+  private recipeView(
+    recipe: ManufacturingRecipeInput,
+    names: Record<string, string>,
+  ): ManufacturingRecipeView {
+    return {
+      ...recipe,
+      inputItemName: names[recipe.inputItemId] ?? recipe.inputItemId,
+      outputItemName: names[recipe.outputItemId] ?? recipe.outputItemId,
+      byproductItemName: recipe.byproductItemId
+        ? (names[recipe.byproductItemId] ?? recipe.byproductItemId)
+        : null,
+    };
+  }
+
+  private async recipesView(
+    recipes: ManufacturingRecipeInput[],
+  ): Promise<ManufacturingRecipeView[]> {
+    const ids = recipes.flatMap((recipe) => [
+      recipe.inputItemId,
+      recipe.outputItemId,
+      ...(recipe.byproductItemId ? [recipe.byproductItemId] : []),
+    ]);
+    const names = await this.namesFor(ids);
+    return recipes.map((recipe) => this.recipeView(recipe, names));
+  }
+
+  async status(playerId: string, now: Date = new Date()): Promise<ManufacturingStatusView> {
+    const [recipes, job] = await Promise.all([
+      this.config.getManufacturingRecipes(),
+      this.prisma.manufacturingJob.findUnique({ where: { playerId } }),
+    ]);
+    const jobNames = job
+      ? await this.namesFor([
+          job.inputItemId,
+          job.outputItemId,
+          ...(job.byproductItemId ? [job.byproductItemId] : []),
+        ])
+      : {};
+    return {
+      config: { recipes: await this.recipesView(recipes) },
+      job: job ? jobView(job, jobNames, now) : null,
+    };
+  }
+
+  async configured(): Promise<ManufacturingConfigView> {
+    return { recipes: await this.recipesView(await this.config.getManufacturingRecipes()) };
+  }
+
+  async updateConfigured(
+    input: ManufacturingConfigUpdateInput,
+    actor: AdminActor,
+  ): Promise<ManufacturingConfigView> {
+    const recipes = await this.config.updateManufacturingRecipes(
+      input.recipes,
+      actor,
+      input.reason,
+    );
+    return { recipes: await this.recipesView(recipes) };
+  }
+
+  // One job per player. Starting consumes the input item for all batches and
+  // stores a copy of the recipe so later admin changes do not change the job.
+  async start(
+    playerId: string,
+    recipeId: string,
+    quantity = 1,
+    now: Date = new Date(),
+  ): Promise<ManufacturingStatusView> {
+    const recipes = await this.config.getManufacturingRecipes();
+    const id = recipeId.trim().toLowerCase();
+    const recipe = recipes.find((candidate) => candidate.id === id && candidate.isActive);
+    if (!recipe) {
+      throw new AppError("NOT_FOUND", "That recipe does not exist or is disabled.");
+    }
+    const batches = Number.isInteger(quantity) ? quantity : 0;
+    if (batches < 1 || batches > MANUFACTURING_QUANTITY_MAX) {
+      throw new AppError(
+        "VALIDATION_FAILED",
+        `Quantity must be a whole number from 1 to ${MANUFACTURING_QUANTITY_MAX}.`,
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "player" WHERE id = ${playerId}::uuid FOR UPDATE`;
+      const player = await tx.player.findUnique({
+        where: { id: playerId },
+        select: { id: true, bannedAt: true },
+      });
+      if (!player) throw new AppError("NOT_FOUND", "Create your account first with /start.");
+      if (player.bannedAt) throw new AppError("ACCOUNT_BANNED");
+
+      const existing = await tx.manufacturingJob.findUnique({ where: { playerId } });
+      if (existing) {
+        throw new AppError(
+          "ACTION_NOT_ALLOWED",
+          "You already have a manufacturing job. Use /manufacture to collect it when it is ready.",
+        );
+      }
+
+      const [input, output] = await Promise.all([
+        tx.item.findUnique({ where: { id: recipe.inputItemId } }),
+        tx.item.findUnique({ where: { id: recipe.outputItemId } }),
+      ]);
+      if (!input || !input.isActive || !output || !output.isActive) {
+        throw new AppError("ACTION_NOT_ALLOWED", "That recipe is not available right now.");
+      }
+
+      const totalInput = recipe.inputQuantity * batches;
+      const totalOutput = recipe.outputQuantity * batches;
+      const totalSeconds = recipe.durationSeconds * batches;
+
+      await this.inventory.removeItemTx(tx, playerId, input.id, totalInput);
+      const readyAt = new Date(now.getTime() + totalSeconds * 1000);
+      const job = await tx.manufacturingJob.create({
+        data: {
+          playerId,
+          recipeId: recipe.id,
+          batches,
+          inputItemId: input.id,
+          inputQuantity: totalInput,
+          outputItemId: output.id,
+          outputQuantity: totalOutput,
+          byproductItemId: recipe.byproductItemId || null,
+          byproductChancePercent: recipe.byproductChancePercent,
+          byproductQuantity: recipe.byproductQuantity,
+          startedAt: now,
+          readyAt,
+        },
+      });
+      await tx.player.update({ where: { id: playerId }, data: { lastActiveAt: now } });
+
+      const names: Record<string, string> = { [input.id]: input.name, [output.id]: output.name };
+      if (recipe.byproductItemId) {
+        const byproduct = await tx.item.findUnique({
+          where: { id: recipe.byproductItemId },
+          select: { id: true, name: true },
+        });
+        if (byproduct) names[byproduct.id] = byproduct.name;
+      }
+      return {
+        config: { recipes: await this.recipesView(recipes) },
+        job: jobView(job, names, now),
+      };
+    });
+  }
+
+  // Collecting is atomic. A ready job gives the total output and rolls the
+  // byproduct once per batch. If an item does not fit, nothing changes.
+  async collect(
+    playerId: string,
+    now: Date = new Date(),
+    rng: () => number = Math.random,
+  ): Promise<ManufacturingCollectResult> {
+    const { settings } = await this.config.load();
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "player" WHERE id = ${playerId}::uuid FOR UPDATE`;
+      const player = await tx.player.findUnique({
+        where: { id: playerId },
+        select: { id: true, bannedAt: true },
+      });
+      if (!player) throw new AppError("NOT_FOUND", "Create your account first with /start.");
+      if (player.bannedAt) throw new AppError("ACCOUNT_BANNED");
+
+      const job = await tx.manufacturingJob.findUnique({ where: { playerId } });
+      if (!job) throw new AppError("NOT_FOUND", "You have no manufacturing job.");
+
+      const remainingMs = job.readyAt.getTime() - now.getTime();
+      if (remainingMs > 0) {
+        const remainingSeconds = Math.max(1, Math.ceil(remainingMs / 1000));
+        throw new AppError(
+          "ACTION_NOT_ALLOWED",
+          `The job is not ready yet. Wait ${remainingSeconds} seconds.`,
+          { remainingSeconds },
+        );
+      }
+
+      const output = await tx.item.findUnique({ where: { id: job.outputItemId } });
+      if (!output || !output.isActive) {
+        throw new AppError("ACTION_NOT_ALLOWED", "The product item is not available.");
+      }
+      await this.inventory.addItemTx(tx, playerId, output, job.outputQuantity, settings.inventoryCapacity);
+
+      let byproduct: { item: Item; quantity: number } | null = null;
+      if (job.byproductItemId && job.byproductQuantity > 0 && job.byproductChancePercent > 0) {
+        const byproductItem = await tx.item.findUnique({ where: { id: job.byproductItemId } });
+        if (byproductItem && byproductItem.isActive) {
+          let hits = 0;
+          for (let index = 0; index < Math.max(1, job.batches); index += 1) {
+            if (rng() * 100 < job.byproductChancePercent) hits += 1;
+          }
+          if (hits > 0) {
+            const quantity = hits * job.byproductQuantity;
+            await this.inventory.addItemTx(
+              tx,
+              playerId,
+              byproductItem,
+              quantity,
+              settings.inventoryCapacity,
+            );
+            byproduct = { item: byproductItem, quantity };
+          }
+        }
+      }
+
+      await tx.manufacturingJob.delete({ where: { id: job.id } });
+      await tx.player.update({ where: { id: playerId }, data: { lastActiveAt: now } });
+
+      return {
+        output: { item: itemView(output), quantity: job.outputQuantity },
+        byproduct: byproduct
+          ? { item: itemView(byproduct.item), quantity: byproduct.quantity }
+          : null,
+        collectedAt: now.toISOString(),
+      };
+    });
+  }
+}

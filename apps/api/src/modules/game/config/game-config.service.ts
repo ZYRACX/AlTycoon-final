@@ -4,9 +4,16 @@ import {
   DEFAULT_MINING_WEIGHTS,
   GAME_SETTING_DEFAULTS,
   GAME_SETTING_KEYS,
+  MANUFACTURING_CONFIG_KEY,
+  MANUFACTURING_DEFAULT_RECIPES,
+  MANUFACTURING_DURATION_S_MAX,
+  MANUFACTURING_DURATION_S_MIN,
+  MANUFACTURING_QUANTITY_MAX,
+  MANUFACTURING_RECIPES_MAX,
   MINING_WEIGHTS_KEY,
   type EconomyConfigUpdateInput,
   type GameSettingsView,
+  type ManufacturingRecipeInput,
   type MiningConfigUpdateInput,
   type MiningConfigView,
   type SettingsUpdateInput,
@@ -20,6 +27,7 @@ const CACHE_TTL_MS = 30_000;
 type ConfigSet = {
   settings: GameSettingsView;
   weights: Record<string, number>;
+  manufacturing: ManufacturingRecipeInput[];
 };
 
 function asNumber(value: unknown, fallback: number): number {
@@ -39,6 +47,64 @@ function asWeights(value: unknown): Record<string, number> {
     if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) out[key] = raw;
   }
   return Object.keys(out).length > 0 ? out : { ...DEFAULT_MINING_WEIGHTS };
+}
+
+const DEFAULT_RECIPES: ManufacturingRecipeInput[] = MANUFACTURING_DEFAULT_RECIPES.map(
+  (recipe) => ({ ...recipe, byproductItemId: recipe.byproductItemId }),
+);
+
+function asItemId(value: unknown): string | null {
+  return typeof value === "string" && /^[a-z0-9_]{2,64}$/.test(value) ? value : null;
+}
+
+function asRecipeList(value: unknown): ManufacturingRecipeInput[] {
+  const source =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  if (!source || !Array.isArray(source.recipes)) return DEFAULT_RECIPES;
+  const whole = (
+    item: Record<string, unknown>,
+    key: string,
+    fallback: number,
+    min: number,
+    max: number,
+  ): number => {
+    const raw = item[key];
+    return typeof raw === "number" && Number.isInteger(raw) && raw >= min && raw <= max
+      ? raw
+      : fallback;
+  };
+  const seen = new Set<string>();
+  const recipes: ManufacturingRecipeInput[] = [];
+  for (const raw of source.recipes.slice(0, MANUFACTURING_RECIPES_MAX)) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const item = raw as Record<string, unknown>;
+    const id = asItemId(item.id);
+    const inputItemId = asItemId(item.inputItemId);
+    const outputItemId = asItemId(item.outputItemId);
+    if (!id || !inputItemId || !outputItemId || seen.has(id)) continue;
+    seen.add(id);
+    recipes.push({
+      id,
+      inputItemId,
+      outputItemId,
+      inputQuantity: whole(item, "inputQuantity", 1, 1, MANUFACTURING_QUANTITY_MAX),
+      outputQuantity: whole(item, "outputQuantity", 1, 1, MANUFACTURING_QUANTITY_MAX),
+      durationSeconds: whole(
+        item,
+        "durationSeconds",
+        60,
+        MANUFACTURING_DURATION_S_MIN,
+        MANUFACTURING_DURATION_S_MAX,
+      ),
+      byproductItemId: item.byproductItemId === null ? null : asItemId(item.byproductItemId),
+      byproductChancePercent: whole(item, "byproductChancePercent", 0, 0, 100),
+      byproductQuantity: whole(item, "byproductQuantity", 1, 1, MANUFACTURING_QUANTITY_MAX),
+      isActive: typeof item.isActive === "boolean" ? item.isActive : true,
+    });
+  }
+  return recipes;
 }
 
 @Injectable()
@@ -64,7 +130,7 @@ export class GameConfigService {
     const rows = await this.prisma.gameConfig.findMany({
       where: {
         key: {
-          in: [...Object.values(GAME_SETTING_KEYS), MINING_WEIGHTS_KEY],
+          in: [...Object.values(GAME_SETTING_KEYS), MINING_WEIGHTS_KEY, MANUFACTURING_CONFIG_KEY],
         },
       },
     });
@@ -98,8 +164,9 @@ export class GameConfigService {
       ),
     };
     const weights = asWeights(byKey.get(MINING_WEIGHTS_KEY));
+    const manufacturing = asRecipeList(byKey.get(MANUFACTURING_CONFIG_KEY));
 
-    const value: ConfigSet = { settings, weights };
+    const value: ConfigSet = { settings, weights, manufacturing };
     this.cache = { at: Date.now(), value };
     return value;
   }
@@ -206,6 +273,27 @@ export class GameConfigService {
     }
     if (entries.length > 0) await this.write(entries, actor, input.reason);
     return this.getSettings();
+  }
+
+  async getManufacturingRecipes(): Promise<ManufacturingRecipeInput[]> {
+    return (await this.load()).manufacturing;
+  }
+
+  async updateManufacturingRecipes(
+    recipes: ManufacturingRecipeInput[],
+    actor: AdminActor,
+    reason?: string,
+  ): Promise<ManufacturingRecipeInput[]> {
+    const current = await this.getManufacturingRecipes();
+    if (JSON.stringify(recipes) !== JSON.stringify(current)) {
+      await this.write(
+        [{ key: MANUFACTURING_CONFIG_KEY, value: { recipes } }],
+        actor,
+        reason,
+        { before: current, after: recipes },
+      );
+    }
+    return this.getManufacturingRecipes();
   }
 
   async getMiningConfig(

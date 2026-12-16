@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type {
   BotEquipmentInput,
   BotLeaderboardResult,
+  BotManufacturingStartInput,
   BotPlayerStartInput,
   BotSellInput,
   BotShopView,
@@ -12,6 +13,8 @@ import type {
   EquipmentView,
   InventoryView,
   LeaderboardQueryInput,
+  ManufacturingCollectResult,
+  ManufacturingStatusView,
   MiningResult,
   PlayerProfile,
   SellResultView,
@@ -21,6 +24,7 @@ import { GameConfigService } from "../game/config/game-config.service";
 import { EconomyService } from "../game/economy/economy.service";
 import { EquipmentService } from "../game/equipment/equipment.service";
 import { InventoryService } from "../game/inventory/inventory.service";
+import { ManufacturingService } from "../game/manufacturing/manufacturing.service";
 import { MiningService } from "../game/mining/mining.service";
 import { PlayersService } from "../game/players/players.service";
 import { BotStatusService } from "./bot-status.service";
@@ -32,6 +36,7 @@ export class BotService {
   constructor(
     private readonly players: PlayersService,
     private readonly mining: MiningService,
+    private readonly manufacturing: ManufacturingService,
     private readonly inventory: InventoryService,
     private readonly economy: EconomyService,
     private readonly equipment: EquipmentService,
@@ -62,6 +67,24 @@ export class BotService {
   async mine(discordId: string): Promise<MiningResult> {
     const player = await this.playable(discordId);
     return this.mining.mine(player.id);
+  }
+
+  async manufacturingStatus(discordId: string): Promise<ManufacturingStatusView> {
+    const player = await this.playable(discordId);
+    return this.manufacturing.status(player.id);
+  }
+
+  async startManufacturing(
+    discordId: string,
+    input: BotManufacturingStartInput,
+  ): Promise<ManufacturingStatusView> {
+    const player = await this.playable(discordId);
+    return this.manufacturing.start(player.id, input.recipeId, input.quantity ?? 1);
+  }
+
+  async collectManufacturing(discordId: string): Promise<ManufacturingCollectResult> {
+    const player = await this.playable(discordId);
+    return this.manufacturing.collect(player.id);
   }
 
   async getInventory(discordId: string): Promise<InventoryView> {

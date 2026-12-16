@@ -2,6 +2,7 @@ import {
   REQUEST_TIMEOUT_MS,
   type BotEquipmentInput,
   type BotLeaderboardResult,
+  type BotManufacturingStartInput,
   type BotPlayerStartInput,
   type BotSellInput,
   type BotShopView,
@@ -12,10 +13,14 @@ import {
   type EquipmentView,
   type InventoryView,
   type LeaderboardQueryInput,
+  type ManufacturingCollectResult,
+  type ManufacturingStatusView,
   type MiningResult,
   type PlayerProfile,
   type SellResultView,
 } from "@tycoon/shared";
+
+export type BotHealth = { status: "ok"; db: "up" };
 
 export class BotApiError extends Error {
   constructor(
@@ -82,6 +87,11 @@ export class BotApiClient {
     return (await response.json()) as T;
   }
 
+  // GET /health is the only route without auth. It checks the database with SELECT 1.
+  health(): Promise<BotHealth> {
+    return this.request<BotHealth>("/health");
+  }
+
   startPlayer(input: BotPlayerStartInput): Promise<BotStartResult> {
     return this.request<BotStartResult>("/bot/players/start", { method: "POST", body: input });
   }
@@ -93,6 +103,29 @@ export class BotApiClient {
   mine(discordId: string): Promise<MiningResult> {
     return this.request<MiningResult>(
       `/bot/players/${encodeURIComponent(discordId)}/mine`,
+      { method: "POST" },
+    );
+  }
+
+  getManufacturing(discordId: string): Promise<ManufacturingStatusView> {
+    return this.request<ManufacturingStatusView>(
+      `/bot/players/${encodeURIComponent(discordId)}/manufacturing`,
+    );
+  }
+
+  startManufacturing(
+    discordId: string,
+    input: BotManufacturingStartInput,
+  ): Promise<ManufacturingStatusView> {
+    return this.request<ManufacturingStatusView>(
+      `/bot/players/${encodeURIComponent(discordId)}/manufacturing/start`,
+      { method: "POST", body: input },
+    );
+  }
+
+  collectManufacturing(discordId: string): Promise<ManufacturingCollectResult> {
+    return this.request<ManufacturingCollectResult>(
+      `/bot/players/${encodeURIComponent(discordId)}/manufacturing/collect`,
       { method: "POST" },
     );
   }

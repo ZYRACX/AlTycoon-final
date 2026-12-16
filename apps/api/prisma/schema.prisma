@@ -155,6 +155,7 @@ model Player {
   stats              PlayerStats?
   cooldowns          Cooldown[]
   miningOperations   MiningOperation[]
+  manufacturingJob   ManufacturingJob?
 
   @@index([level])
   @@index([money])
@@ -179,6 +180,9 @@ model Item {
   updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz
   inventory   Inventory[]
   miningOps   MiningOperation[]
+  manufacturingInputs    ManufacturingJob[] @relation("ManufacturingInput")
+  manufacturingOutputs   ManufacturingJob[] @relation("ManufacturingOutput")
+  manufacturingByproducts ManufacturingJob[] @relation("ManufacturingByproduct")
 
   @@index([category])
   @@index([rarity])
@@ -306,6 +310,33 @@ model Cooldown {
   @@unique([playerId, action])
   @@index([expiresAt])
   @@map("cooldown")
+}
+
+// One active manufacturing job per player. Stores a snapshot of the recipe
+// settings so an admin change does not alter a running job.
+model ManufacturingJob {
+  id                    String   @id @default(uuid()) @db.Uuid
+  playerId              String   @unique @map("player_id") @db.Uuid
+  recipeId              String   @map("recipe_id") @db.VarChar(64)
+  batches               Int      @default(1)
+  inputItemId           String   @map("input_item_id") @db.VarChar(64)
+  inputQuantity         Int      @map("input_quantity")
+  outputItemId          String   @map("output_item_id") @db.VarChar(64)
+  outputQuantity        Int      @map("output_quantity")
+  byproductItemId       String?  @map("byproduct_item_id") @db.VarChar(64)
+  byproductChancePercent Int     @map("byproduct_chance_percent")
+  byproductQuantity     Int      @map("byproduct_quantity")
+  startedAt             DateTime @map("started_at") @db.Timestamptz
+  readyAt               DateTime @map("ready_at") @db.Timestamptz
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  player                Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  inputItem             Item     @relation("ManufacturingInput", fields: [inputItemId], references: [id], onDelete: Restrict)
+  outputItem            Item     @relation("ManufacturingOutput", fields: [outputItemId], references: [id], onDelete: Restrict)
+  byproductItem         Item?    @relation("ManufacturingByproduct", fields: [byproductItemId], references: [id], onDelete: SetNull)
+
+  @@index([readyAt])
+  @@map("manufacturing_job")
 }
 
 model MiningOperation {

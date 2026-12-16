@@ -20,6 +20,7 @@ import {
   type BotStatusAck,
   type EquipmentView,
   type LeaderboardQueryInput,
+  type ManufacturingRecipeView,
   type PlayerProfile,
 } from "@tycoon/shared";
 import { BotApiClient, BotApiError } from "./api-client";
@@ -52,6 +53,7 @@ async function main(): Promise<void> {
   let connected = false;
   let commandsRegistered = 0;
   let lastConnectedAt: string | null = null;
+  const startedAt = Date.now();
   const recentErrors: BotErrorRecord[] = [];
 
   function recordError(context: string, error: unknown): void {
@@ -117,6 +119,46 @@ async function main(): Promise<void> {
     };
   }
 
+  function findRecipe(
+    recipes: ManufacturingRecipeView[],
+    query: string,
+  ): ManufacturingRecipeView | undefined {
+    const wanted = query.trim().toLowerCase();
+    if (!wanted) return undefined;
+    const active = recipes.filter((recipe) => recipe.isActive);
+    return (
+      active.find((recipe) => recipe.id.toLowerCase() === wanted) ??
+      active.find(
+        (recipe) =>
+          recipe.outputItemId.toLowerCase() === wanted ||
+          recipe.outputItemName.toLowerCase() === wanted ||
+          recipe.inputItemId.toLowerCase() === wanted ||
+          recipe.inputItemName.toLowerCase() === wanted,
+      ) ??
+      active.find(
+        (recipe) =>
+          recipe.id.toLowerCase().includes(wanted) ||
+          recipe.outputItemName.toLowerCase().includes(wanted) ||
+          recipe.inputItemName.toLowerCase().includes(wanted),
+      )
+    );
+  }
+
+  function recipeListText(recipes: ManufacturingRecipeView[]): string {
+    const active = recipes.filter((recipe) => recipe.isActive);
+    if (active.length === 0) return "No manufacturing recipes are available right now.";
+    const lines = active
+      .map((recipe) => {
+        const byproduct =
+          recipe.byproductItemId && recipe.byproductChancePercent > 0
+            ? ` · ${recipe.byproductChancePercent}% chance of ${recipe.byproductQuantity}x ${recipe.byproductItemName ?? recipe.byproductItemId}`
+            : "";
+        return `\`${recipe.id}\` — ${recipe.inputQuantity}x ${recipe.inputItemName} → ${recipe.outputQuantity}x ${recipe.outputItemName} · ${recipe.durationSeconds}s per batch${byproduct}`;
+      })
+      .join("\n");
+    return `${lines}\n\nUse \`/manufacture recipe:<id> quantity:<n>\` or \`!manufacture <id> [quantity]\`.`;
+  }
+
   function shopEmbed(items: EquipmentView[]) {
     const lines = items
       .map(
@@ -172,6 +214,74 @@ async function main(): Promise<void> {
     await sendSafe(interaction, "Something went wrong. Try again in a moment.", true);
   }
 
+  function formatUptime(totalSeconds: number): string {
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    if (hours > 0) return `${hours}h ${minutes}m`;
+    if (minutes > 0) return `${minutes}m ${seconds}s`;
+    return `${seconds}s`;
+  }
+
+  type HealthCheck = {
+    apiReachable: boolean;
+    apiLatencyMs: number | null;
+    dbUp: boolean | null;
+    apiError: string | null;
+    botConnected: boolean;
+    gatewayPingMs: number;
+    uptimeSeconds: number;
+    commandsRegistered: number;
+  };
+
+  // The bot checks itself, then asks the API health route. That route runs
+  // SELECT 1, so a good answer means the API and the database both work.
+  async function collectHealth(): Promise<HealthCheck> {
+    const started = Date.now();
+    let apiReachable = false;
+    let apiLatencyMs: number | null = null;
+    let dbUp: boolean | null = null;
+    let apiError: string | null = null;
+    try {
+      const health = await api.health();
+      apiReachable = health.status === "ok";
+      apiLatencyMs = Date.now() - started;
+      dbUp = health.db === "up";
+    } catch (error) {
+      apiReachable = false;
+      apiError = errorMessage(error);
+    }
+    return {
+      apiReachable,
+      apiLatencyMs,
+      dbUp,
+      apiError,
+      botConnected: connected,
+      gatewayPingMs: Math.round(client.ws.ping),
+      uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+      commandsRegistered,
+    };
+  }
+
+  function healthLines(health: HealthCheck): {
+    allOk: boolean;
+    api: string;
+    database: string;
+    bot: string;
+    uptime: string;
+  } {
+    const allOk = health.apiReachable && health.dbUp === true && health.botConnected;
+    const api = health.apiReachable
+      ? `Online (${health.apiLatencyMs} ms)`
+      : `Offline${health.apiError ? `: ${health.apiError}` : ""}`;
+    const database =
+      health.dbUp === null ? "Unknown (API is offline)" : health.dbUp ? "Up" : "Down";
+    const bot = health.botConnected
+      ? `Connected (gateway ping ${health.gatewayPingMs} ms)`
+      : "Disconnected";
+    return { allOk, api, database, bot, uptime: formatUptime(health.uptimeSeconds) };
+  }
+
   async function handleCommand(interaction: ChatInputCommandInteraction): Promise<void> {
     const name = interaction.commandName;
     const identity = discordIdentity(interaction);
@@ -183,6 +293,28 @@ async function main(): Promise<void> {
         ? `Your account is ready. You start with **$${profile.money}**, a **Wooden Pickaxe** and a full energy bar for mining. Use \`/mine\` to find your first ore.`
         : `You already have an account. Balance: **$${profile.money}**, level **${profile.level}**. Use \`/mine\` to keep going.`;
       await interaction.reply({ embeds: [{ title, description, color: 0x2dd4bf }] });
+      return;
+    }
+
+    if (name === "status") {
+      const health = await collectHealth();
+      const lines = healthLines(health);
+      await interaction.reply({
+        embeds: [
+          {
+            title: lines.allOk ? "AlTycoon status · all systems work" : "AlTycoon status · a check failed",
+            color: lines.allOk ? 0x2dd4bf : 0xef4444,
+            fields: [
+              { name: "API", value: lines.api, inline: true },
+              { name: "Database", value: lines.database, inline: true },
+              { name: "Discord bot", value: lines.bot, inline: true },
+              { name: "Uptime", value: lines.uptime, inline: true },
+              { name: "Commands registered", value: `${health.commandsRegistered}`, inline: true },
+            ],
+          },
+        ],
+        flags: MessageFlags.Ephemeral,
+      });
       return;
     }
 
@@ -205,6 +337,78 @@ async function main(): Promise<void> {
           {
             title: "Mining results · 10 rolls",
             description: `${drops}\n\n+**${result.xpGained} XP** · ${result.xp}/${result.xpToNext} XP${levelLine}\nNext mine: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`,
+            color: 0x2dd4bf,
+          },
+        ],
+      });
+      return;
+    }
+
+    if (name === "manufacture") {
+      const current = await api.getManufacturing(identity.discordId);
+      if (!current.job) {
+        const recipeArg = interaction.options.getString("recipe")?.trim();
+        const quantity = interaction.options.getInteger("quantity") ?? 1;
+        if (!recipeArg) {
+          await interaction.reply({
+            embeds: [
+              {
+                title: "Manufacturing recipes",
+                description: recipeListText(current.config.recipes),
+                color: 0x2dd4bf,
+              },
+            ],
+          });
+          return;
+        }
+        const recipe = findRecipe(current.config.recipes, recipeArg);
+        if (!recipe) {
+          await interaction.reply({
+            content: `I could not find the recipe **${recipeArg}**.\n${recipeListText(current.config.recipes)}`,
+            flags: MessageFlags.Ephemeral,
+          });
+          return;
+        }
+        const started = await api.startManufacturing(identity.discordId, {
+          recipeId: recipe.id,
+          quantity,
+        });
+        const job = started.job;
+        await interaction.reply({
+          embeds: [
+            {
+              title: "Manufacturing started",
+              description: job
+                ? `Used **${job.inputQuantity}x ${job.inputItemName}**.\n**${job.outputQuantity}x ${job.outputItemName}** will be ready <t:${Math.floor(new Date(job.readyAt).getTime() / 1000)}:R>.\nUse \`/manufacture\` again to collect it.${job.byproductChancePercent > 0 ? `\nByproduct chance: **${job.byproductChancePercent}%** per batch (${job.byproductQuantity}x ${job.byproductItemName ?? job.byproductItemId}).` : ""}`
+                : "Your manufacturing job has started.",
+              color: 0x2dd4bf,
+            },
+          ],
+        });
+        return;
+      }
+      if (current.job.ready) {
+        const result = await api.collectManufacturing(identity.discordId);
+        const byproductLine = result.byproduct
+          ? `\nByproduct: ${emoji.format(result.byproduct.item.emojiName)} **${result.byproduct.quantity}x ${result.byproduct.item.name}**`
+          : "\nNo byproduct this time.";
+        await interaction.reply({
+          embeds: [
+            {
+              title: "Manufacturing collected",
+              description: `Produced ${emoji.format(result.output.item.emojiName)} **${result.output.quantity}x ${result.output.item.name}**.${byproductLine}`,
+              color: 0x2dd4bf,
+            },
+          ],
+        });
+        return;
+      }
+      const job = current.job;
+      await interaction.reply({
+        embeds: [
+          {
+            title: "Manufacturing in progress",
+            description: `**${job.outputQuantity}x ${job.outputItemName}** is ready <t:${Math.floor(new Date(job.readyAt).getTime() / 1000)}:R> (${job.remainingSeconds}s).\nUse \`/manufacture\` again to collect it.`,
             color: 0x2dd4bf,
           },
         ],
@@ -352,6 +556,10 @@ async function main(): Promise<void> {
     if (name === "start") {
       const { profile, created } = await api.startPlayer(identity);
       await reply(`${created ? "Welcome to AlTycoon!" : "Welcome back!"} Balance: **$${profile.money}**, level **${profile.level}**. Use \`!mine\` to keep going.`);
+    } else if (name === "status") {
+      const health = await collectHealth();
+      const lines = healthLines(health);
+      await reply(`**AlTycoon status**\nAPI: **${lines.api}**\nDatabase: **${lines.database}**\nBot: **${lines.bot}**\nUptime: **${lines.uptime}**`);
     } else if (name === "profile") {
       const profile = await api.getProfile(identity.discordId);
       const pickaxe = profile.currentEquipment?.name ?? "None";
@@ -361,6 +569,44 @@ async function main(): Promise<void> {
       const levelLine = result.leveledUp ? ` Level up! You are now level **${result.level}**.` : "";
       const drops = result.items.map(({ item, quantity }) => `${emoji.format(item.emojiName)} **${quantity}x ${item.name}**`).join("\n");
       await reply(`**Mining results · 10 rolls**\n${drops}\n\n+**${result.xpGained} XP** (${result.xp}/${result.xpToNext} XP).${levelLine} Next mine: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`);
+    } else if (name === "manufacture") {
+      const current = await api.getManufacturing(identity.discordId);
+      if (!current.job) {
+        const recipeArg = command.args[0];
+        const quantityArg = command.args[1];
+        if (!recipeArg) {
+          await reply(`**Manufacturing recipes**\n${recipeListText(current.config.recipes)}`);
+          return;
+        }
+        if (command.args.length > 2 || (quantityArg !== undefined && (!/^\d+$/.test(quantityArg) || Number(quantityArg) < 1))) {
+          await reply("Use `!manufacture <recipe> [quantity]`, for example `!manufacture pure_iron 5`.");
+          return;
+        }
+        const recipe = findRecipe(current.config.recipes, recipeArg);
+        if (!recipe) {
+          await reply(`I could not find the recipe **${recipeArg}**.\n${recipeListText(current.config.recipes)}`);
+          return;
+        }
+        const started = await api.startManufacturing(identity.discordId, {
+          recipeId: recipe.id,
+          ...(quantityArg ? { quantity: Number(quantityArg) } : {}),
+        });
+        const job = started.job;
+        await reply(
+          job
+            ? `**Manufacturing started**\nUsed **${job.inputQuantity}x ${job.inputItemName}**. **${job.outputQuantity}x ${job.outputItemName}** will be ready <t:${Math.floor(new Date(job.readyAt).getTime() / 1000)}:R>. Use \`!manufacture\` again to collect it.${job.byproductChancePercent > 0 ? ` Byproduct chance: **${job.byproductChancePercent}%** per batch (${job.byproductQuantity}x ${job.byproductItemName ?? job.byproductItemId}).` : ""}`
+            : "Your manufacturing job has started.",
+        );
+      } else if (current.job.ready) {
+        const result = await api.collectManufacturing(identity.discordId);
+        const byproductLine = result.byproduct
+          ? ` Byproduct: ${emoji.format(result.byproduct.item.emojiName)} **${result.byproduct.quantity}x ${result.byproduct.item.name}**.`
+          : " No byproduct this time.";
+        await reply(`**Manufacturing collected**\nProduced ${emoji.format(result.output.item.emojiName)} **${result.output.quantity}x ${result.output.item.name}**.${byproductLine}`);
+      } else {
+        const job = current.job;
+        await reply(`**Manufacturing in progress**\n**${job.outputQuantity}x ${job.outputItemName}** is ready <t:${Math.floor(new Date(job.readyAt).getTime() / 1000)}:R> (${job.remainingSeconds}s). Use \`!manufacture\` again to collect it.`);
+      }
     } else if (name === "inventory") {
       const inv = await api.getInventory(identity.discordId);
       const lines = inv.entries.length === 0 ? "Your inventory is empty. Use `!mine` to find resources." : inv.entries.map((entry) => `${emoji.format(entry.emojiName)} **${entry.name}** — ${entry.quantity} (sells for $${entry.sellPrice} each)`).join("\n");
@@ -441,12 +687,32 @@ async function main(): Promise<void> {
   async function handleAutocomplete(interaction: Interaction): Promise<void> {
     if (!interaction.isAutocomplete()) return;
     const focused = interaction.options.getFocused(true);
-    if (interaction.commandName !== "sell" || focused.name !== "item") return;
+    if (!(
+      (interaction.commandName === "sell" && focused.name === "item") ||
+      (interaction.commandName === "manufacture" && focused.name === "recipe")
+    )) return;
 
     try {
       const identity = discordIdentity(interaction);
-      const inv = await api.getInventory(identity.discordId);
       const typed = String(focused.value).toLowerCase();
+      if (interaction.commandName === "manufacture") {
+        const status = await api.getManufacturing(identity.discordId);
+        const choices = status.config.recipes
+          .filter(
+            (recipe) =>
+              recipe.isActive &&
+              (recipe.id.toLowerCase().includes(typed) ||
+                recipe.outputItemName.toLowerCase().includes(typed)),
+          )
+          .slice(0, DISCORD_SELL_AUTOCOMPLETE_LIMIT)
+          .map((recipe) => ({
+            name: `${recipe.outputItemName} (${recipe.id})`.slice(0, 100),
+            value: recipe.id,
+          }));
+        await interaction.respond(choices);
+        return;
+      }
+      const inv = await api.getInventory(identity.discordId);
       const choices = inv.entries
         .filter(
           (entry) =>

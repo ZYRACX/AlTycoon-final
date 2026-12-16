@@ -1,6 +1,10 @@
 import { z } from "zod";
-import { DISCORD_ERROR_LIMIT, MAX_ITEM_QUANTITY } from "../constants";
-import { EquipmentIdSchema, ItemIdSchema } from "./game";
+import {
+  DISCORD_ERROR_LIMIT,
+  MANUFACTURING_QUANTITY_MAX,
+  MAX_ITEM_QUANTITY,
+} from "../constants";
+import { EquipmentIdSchema, ItemIdSchema, ManufacturingRecipeIdSchema } from "./game";
 
 // Discord IDs are numeric snowflakes. The bot is the only caller of these
 // routes, and the API still validates every field and every game rule.
@@ -31,6 +35,13 @@ export const BotSellSchema = z
 export const BotEquipmentSchema = z
   .object({
     equipmentId: EquipmentIdSchema,
+  })
+  .strict();
+
+export const BotManufacturingStartSchema = z
+  .object({
+    recipeId: ManufacturingRecipeIdSchema,
+    quantity: z.number().int().min(1).max(MANUFACTURING_QUANTITY_MAX).optional(),
   })
   .strict();
 
@@ -66,4 +77,5 @@ export const BotStatusReportSchema = z
 export type BotPlayerStartInput = z.infer<typeof BotPlayerStartSchema>;
 export type BotSellInput = z.infer<typeof BotSellSchema>;
 export type BotEquipmentInput = z.infer<typeof BotEquipmentSchema>;
+export type BotManufacturingStartInput = z.infer<typeof BotManufacturingStartSchema>;
 export type BotStatusReportInput = z.infer<typeof BotStatusReportSchema>;

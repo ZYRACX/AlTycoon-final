@@ -8,6 +8,24 @@ export const COMMAND_DEFINITIONS = [
     .setName("profile")
     .setDescription("Show your balance, level and pickaxe"),
   new SlashCommandBuilder().setName("mine").setDescription("Mine one resource"),
+  new SlashCommandBuilder()
+    .setName("manufacture")
+    .setDescription("Turn ore into pure metal")
+    .addStringOption((option) =>
+      option
+        .setName("recipe")
+        .setDescription("Recipe to make, for example pure_iron. Leave empty to see recipes or collect.")
+        .setRequired(false)
+        .setAutocomplete(true),
+    )
+    .addIntegerOption((option) =>
+      option
+        .setName("quantity")
+        .setDescription("How many batches to make. Default: 1.")
+        .setMinValue(1)
+        .setMaxValue(1_000)
+        .setRequired(false),
+    ),
   new SlashCommandBuilder().setName("inventory").setDescription("Show your inventory"),
   new SlashCommandBuilder()
     .setName("sell")
@@ -27,6 +45,9 @@ export const COMMAND_DEFINITIONS = [
         .setRequired(false),
     ),
   new SlashCommandBuilder().setName("shop").setDescription("Show pickaxes and buy one"),
+  new SlashCommandBuilder()
+    .setName("status")
+    .setDescription("Check if the API, database and bot are working"),
   new SlashCommandBuilder()
     .setName("leaderboard")
     .setDescription("Show the top players")
@@ -49,10 +70,12 @@ export const MESSAGE_COMMANDS = [
   { name: "start", aliases: [] },
   { name: "profile", aliases: [] },
   { name: "mine", aliases: [] },
+  { name: "manufacture", aliases: [] },
   { name: "inventory", aliases: [] },
   { name: "sell", aliases: [] },
   { name: "shop", aliases: [] },
   { name: "leaderboard", aliases: [] },
+  { name: "status", aliases: [] },
 ] as const;
 
 export const MESSAGE_COMMAND_PREFIX = "!";

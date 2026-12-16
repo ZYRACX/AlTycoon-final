@@ -25,6 +25,8 @@ import type {
   ItemListQueryInput,
   ItemUpdateInput,
   ItemView,
+  ManufacturingConfigUpdateInput,
+  ManufacturingConfigView,
   MiningConfigUpdateInput,
   MiningConfigView,
   MiningStatistics,
@@ -189,6 +191,20 @@ export function updateMiningConfig(input: MiningConfigUpdateInput): Promise<Mini
 
 export function fetchMiningStatistics(): Promise<MiningStatistics> {
   return apiFetch<MiningStatistics>("/admin/mining/statistics");
+}
+
+// Manufacturing
+export function fetchManufacturingConfig(): Promise<ManufacturingConfigView> {
+  return apiFetch<ManufacturingConfigView>("/admin/manufacturing/config");
+}
+
+export function updateManufacturingConfig(
+  input: ManufacturingConfigUpdateInput,
+): Promise<ManufacturingConfigView> {
+  return apiFetch<ManufacturingConfigView>("/admin/manufacturing/config", {
+    method: "PATCH",
+    body: input,
+  });
 }
 
 // Equipment

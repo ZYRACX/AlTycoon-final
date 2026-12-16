@@ -7,6 +7,7 @@ import { EquipmentService } from "./equipment/equipment.service";
 import { InventoryService } from "./inventory/inventory.service";
 import { ItemsService } from "./items/items.service";
 import { LevelingService } from "./leveling/leveling.service";
+import { ManufacturingService } from "./manufacturing/manufacturing.service";
 import { MiningService } from "./mining/mining.service";
 import { PlayersService } from "./players/players.service";
 
@@ -24,6 +25,7 @@ import { PlayersService } from "./players/players.service";
     EquipmentService,
     PlayersService,
     MiningService,
+    ManufacturingService,
   ],
   exports: [
     AuditService,
@@ -36,6 +38,7 @@ import { PlayersService } from "./players/players.service";
     EquipmentService,
     PlayersService,
     MiningService,
+    ManufacturingService,
   ],
 })
 export class GameModule {}

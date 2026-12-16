@@ -56,7 +56,8 @@ services:
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
     environment: *api_environment
-    command: ["pnpm", "--filter", "@tycoon/api", "start"]
+    # Run node directly so SIGTERM reaches the app and shutdown hooks run.
+    command: ["node", "apps/api/dist/main.js"]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -90,6 +91,8 @@ services:
       BOT_API_SECRET: ${BOT_API_SECRET:?set BOT_API_SECRET in .env.docker}
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
       DISCORD_APPLICATION_ID: ${DISCORD_APPLICATION_ID:-}
+    # Run node directly so SIGTERM reaches the app and shutdown hooks run.
+    command: ["node", "apps/discord-bot/dist/index.js"]
     depends_on:
       api:
         condition: service_healthy

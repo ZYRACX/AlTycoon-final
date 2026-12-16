@@ -11,6 +11,8 @@ import {
 import {
   BotEquipmentSchema,
   type BotEquipmentInput,
+  BotManufacturingStartSchema,
+  type BotManufacturingStartInput,
   BotPlayerStartSchema,
   type BotPlayerStartInput,
   BotSellSchema,
@@ -53,6 +55,30 @@ export class BotController {
     @Param("discordId", new ZodValidationPipe(DiscordIdSchema)) discordId: string,
   ) {
     return this.bot.mine(discordId);
+  }
+
+  @Get("players/:discordId/manufacturing")
+  async manufacturing(
+    @Param("discordId", new ZodValidationPipe(DiscordIdSchema)) discordId: string,
+  ) {
+    return this.bot.manufacturingStatus(discordId);
+  }
+
+  @Post("players/:discordId/manufacturing/start")
+  @HttpCode(200)
+  async startManufacturing(
+    @Param("discordId", new ZodValidationPipe(DiscordIdSchema)) discordId: string,
+    @Body(new ZodValidationPipe(BotManufacturingStartSchema)) body: BotManufacturingStartInput,
+  ) {
+    return this.bot.startManufacturing(discordId, body);
+  }
+
+  @Post("players/:discordId/manufacturing/collect")
+  @HttpCode(200)
+  async collectManufacturing(
+    @Param("discordId", new ZodValidationPipe(DiscordIdSchema)) discordId: string,
+  ) {
+    return this.bot.collectManufacturing(discordId);
   }
 
   @Get("players/:discordId/inventory")
