@@ -102,8 +102,9 @@ describe("AuthService.register", () => {
       service.register({ username: "ann", password: "long-password-1" }),
     );
 
-    expect((error as AppError).code).toBe("USERNAME_TAKEN");
-    expect((error as AppError).status).toBe(409);
+    expect((error as AppError).code).toBe("UNAUTHENTICATED");
+    expect((error as AppError).status).toBe(401);
+    expect((error as AppError).message).toBe("The username or password is not correct.");
     expect(createUser).not.toHaveBeenCalled();
   });
 
@@ -117,7 +118,7 @@ describe("AuthService.register", () => {
       service.register({ username: "ann", password: "long-password-1" }),
     );
 
-    expect((error as AppError).code).toBe("USERNAME_TAKEN");
+    expect((error as AppError).code).toBe("UNAUTHENTICATED");
   });
 
   it("does not hide a database error that is not a unique violation", async () => {

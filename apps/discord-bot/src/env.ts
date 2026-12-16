@@ -68,6 +68,10 @@ export function loadConfig(): BotConfig {
   if (parsedApiUrl.protocol !== "http:" && parsedApiUrl.protocol !== "https:") {
     throw new Error("API_URL must use http:// or https://.");
   }
+  const localHosts = new Set(["localhost", "127.0.0.1", "::1", "api"]);
+  if (parsedApiUrl.protocol === "http:" && !localHosts.has(parsedApiUrl.hostname)) {
+    throw new Error("API_URL must use HTTPS unless it points to a local host.");
+  }
 
   return { token, applicationId, apiUrl, apiSecret };
 }

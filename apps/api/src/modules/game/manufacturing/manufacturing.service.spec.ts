@@ -127,6 +127,7 @@ function makeService(
       manufacturing: RECIPES,
     })),
     getManufacturingRecipes: jest.fn(async () => RECIPES),
+    updateManufacturingRecipes: jest.fn(async (recipes: typeof RECIPES) => recipes),
   };
   const inventory = { removeItemTx, addItemTx };
   const service = new ManufacturingService(
@@ -134,7 +135,7 @@ function makeService(
     config as unknown as GameConfigService,
     inventory as unknown as InventoryService,
   );
-  return { service, removeItemTx, addItemTx };
+  return { service, prisma, config, removeItemTx, addItemTx };
 }
 
 async function catchError(run: () => Promise<unknown>): Promise<unknown> {
@@ -267,5 +268,48 @@ describe("ManufacturingService.collect", () => {
     const error = await catchError(() => service.collect("p1", READY_NOW, () => 0));
 
     expect((error as AppError).code).toBe("NOT_FOUND");
+  });
+});
+
+describe("ManufacturingService.updateConfigured", () => {
+  it("rejects recipe references to item ids that do not exist", async () => {
+    const tx = makeTx();
+    const { service, prisma, config } = makeService(tx);
+    (prisma.item.findMany as Fn).mockResolvedValue([IRON_ORE, PURE_IRON]);
+
+    const error = await catchError(() =>
+      service.updateConfigured(
+        {
+          recipes: [{ ...RECIPES[0]!, byproductItemId: "missing_coal" }],
+        },
+        { id: "admin-1", username: "owner", role: "OWNER" },
+      ),
+    );
+
+    expect((error as AppError).code).toBe("VALIDATION_FAILED");
+    expect((error as AppError).message).toContain('unknown byproduct item "missing_coal"');
+    expect(config.updateManufacturingRecipes).not.toHaveBeenCalled();
+  });
+
+  it("rejects active recipes that reference disabled input or output items", async () => {
+    const tx = makeTx();
+    const { service, prisma } = makeService(tx);
+    (prisma.item.findMany as Fn).mockResolvedValue([
+      { id: "iron_ore", isActive: true },
+      { id: "iron_bar", isActive: false },
+      { id: "coal", isActive: true },
+    ]);
+
+    const error = await catchError(() =>
+      service.updateConfigured(
+        {
+          recipes: [{ ...RECIPES[0]!, byproductItemId: "coal" }],
+        },
+        { id: "admin-1", username: "owner", role: "OWNER" },
+      ),
+    );
+
+    expect((error as AppError).code).toBe("VALIDATION_FAILED");
+    expect((error as AppError).message).toContain('disabled output item "iron_bar"');
   });
 });

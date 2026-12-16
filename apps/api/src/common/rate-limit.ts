@@ -20,6 +20,10 @@ export class RateLimiter {
 
     if (!window || window.resetAt <= now) {
       this.sweep(now);
+      if (this.windows.size >= MAX_KEYS && !this.windows.has(key)) {
+        const oldest = this.windows.keys().next().value as string | undefined;
+        if (oldest !== undefined) this.windows.delete(oldest);
+      }
       this.windows.set(key, { count: 1, resetAt: now + windowMs });
       return { allowed: true, retryAfterS: 0 };
     }
@@ -69,6 +73,11 @@ export class FailureLockout {
     // A lock that is over starts a fresh count. A lock that is still on is kept.
     const lockExpired = entry !== undefined && entry.lockedUntil !== 0 && entry.lockedUntil <= now;
     if (!entry || lockExpired) {
+      this.sweep(now);
+      if (this.entries.size >= MAX_KEYS && !this.entries.has(key)) {
+        const oldest = this.entries.keys().next().value as string | undefined;
+        if (oldest !== undefined) this.entries.delete(oldest);
+      }
       this.entries.set(key, { failures: 1, lockedUntil: 0 });
       return;
     }
@@ -87,7 +96,12 @@ export class FailureLockout {
   private sweep(now: number): void {
     if (this.entries.size < MAX_KEYS) return;
     for (const [key, entry] of this.entries) {
-      if (entry.lockedUntil <= now) this.entries.delete(key);
+      if (
+        entry.lockedUntil <= now &&
+        (entry.lockedUntil === 0 || now - entry.lockedUntil >= this.lockoutMs)
+      ) {
+        this.entries.delete(key);
+      }
     }
   }
 }

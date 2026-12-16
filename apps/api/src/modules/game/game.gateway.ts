@@ -7,6 +7,7 @@ import {
   SOCKET_PATH,
 } from "@tycoon/shared";
 import { TokenService } from "../auth/token.service";
+import { PrismaService } from "../../prisma/prisma.service";
 
 // Push-only socket for state. Contract: docs/api.md §7.
 // The handshake check is in place (SECURITY_BUGS_REPORT.md L8). The
@@ -18,7 +19,10 @@ import { TokenService } from "../auth/token.service";
   cors: { origin: process.env.CORS_ORIGIN ?? DEV_WEB_ORIGIN, credentials: true },
 })
 export class GameGateway implements OnGatewayConnection {
-  constructor(private readonly tokens: TokenService) {}
+  constructor(
+    private readonly tokens: TokenService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   async handleConnection(client: Socket): Promise<void> {
     const token: unknown = client.handshake.auth?.token;
@@ -30,6 +34,14 @@ export class GameGateway implements OnGatewayConnection {
 
     try {
       const user = await this.tokens.verifyAccessToken(token);
+      const row = await this.prisma.user.findUnique({
+        where: { id: user.userId },
+        select: { bannedAt: true },
+      });
+      if (!row || row.bannedAt) {
+        this.refuse(client);
+        return;
+      }
       client.data.userId = user.userId;
       await client.join(`user:${user.userId}`);
     } catch {

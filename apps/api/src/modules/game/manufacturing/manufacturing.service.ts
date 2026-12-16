@@ -115,6 +115,42 @@ export class ManufacturingService {
     input: ManufacturingConfigUpdateInput,
     actor: AdminActor,
   ): Promise<ManufacturingConfigView> {
+    const itemIds = [
+      ...new Set(
+        input.recipes.flatMap((recipe) => [
+          recipe.inputItemId,
+          recipe.outputItemId,
+          ...(recipe.byproductItemId ? [recipe.byproductItemId] : []),
+        ]),
+      ),
+    ];
+    const items = await this.prisma.item.findMany({
+      where: { id: { in: itemIds } },
+      select: { id: true, isActive: true },
+    });
+    const itemsById = new Map(items.map((item) => [item.id, item]));
+    for (const recipe of input.recipes) {
+      for (const [role, itemId] of [
+        ["input", recipe.inputItemId],
+        ["output", recipe.outputItemId],
+        ...(recipe.byproductItemId ? [["byproduct", recipe.byproductItemId]] : []),
+      ] as const) {
+        const item = itemsById.get(itemId);
+        if (!item) {
+          throw new AppError(
+            "VALIDATION_FAILED",
+            `Recipe "${recipe.id}" refers to an unknown ${role} item "${itemId}".`,
+          );
+        }
+        if (recipe.isActive && role !== "byproduct" && !item.isActive) {
+          throw new AppError(
+            "VALIDATION_FAILED",
+            `Recipe "${recipe.id}" uses a disabled ${role} item "${itemId}".`,
+          );
+        }
+      }
+    }
+
     const recipes = await this.config.updateManufacturingRecipes(
       input.recipes,
       actor,

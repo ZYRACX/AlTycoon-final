@@ -66,7 +66,9 @@ export class AuthService {
 
   async register(input: RegisterInput): Promise<AuthPayload> {
     const taken = await this.prisma.user.findUnique({ where: { username: input.username } });
-    if (taken) throw new AppError("USERNAME_TAKEN");
+    // Keep registration responses uniform so callers cannot probe which names
+    // already have accounts.
+    if (taken) throw new AppError("UNAUTHENTICATED", WRONG_CREDENTIALS);
 
     const passwordHash = await hashPassword(input.password);
     let user: UserRecord;
@@ -82,14 +84,15 @@ export class AuthService {
       });
     } catch (error) {
       // Two requests can pass the check above at the same time. The unique index wins.
-      if (isUniqueViolation(error)) throw new AppError("USERNAME_TAKEN");
+      if (isUniqueViolation(error)) throw new AppError("UNAUTHENTICATED", WRONG_CREDENTIALS);
       throw error;
     }
     return this.startSession(user);
   }
 
   async login(input: LoginInput): Promise<AuthPayload> {
-    const lockedFor = this.lockout.lockedFor(input.username);
+    const lockoutKey = input.username.toLowerCase();
+    const lockedFor = this.lockout.lockedFor(lockoutKey);
     if (lockedFor > 0) {
       throw new AppError("RATE_LIMITED", LOCKED_OUT, undefined, { retryAfterS: lockedFor });
     }
@@ -100,11 +103,11 @@ export class AuthService {
     const ok = await verifyPassword(input.password, stored ?? (await this.dummy()));
 
     if (!user || !stored || !ok) {
-      this.lockout.recordFailure(input.username);
+      this.lockout.recordFailure(lockoutKey);
       throw new AppError("UNAUTHENTICATED", WRONG_CREDENTIALS);
     }
 
-    this.lockout.clearFailures(input.username);
+    this.lockout.clearFailures(lockoutKey);
     if (user.bannedAt) throw new AppError("ACCOUNT_BANNED");
 
     // An old hash is replaced with a hash that uses the current settings (M2).
