@@ -154,6 +154,9 @@ export class PlayersService {
       ...(query.query
         ? {
             OR: [
+              ...(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(query.query)
+                ? [{ id: query.query }]
+                : []),
               { discordId: { contains: query.query, mode: "insensitive" } },
               { username: { contains: query.query, mode: "insensitive" } },
               { displayName: { contains: query.query, mode: "insensitive" } },

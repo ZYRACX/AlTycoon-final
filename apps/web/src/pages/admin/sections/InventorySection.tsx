@@ -1,4 +1,4 @@
-import { PackagePlus } from "lucide-react";
+import { ArrowLeft, Eye, PackagePlus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import {
 import { adminErrorText } from "@/features/admin/errors";
 import { useCanWrite } from "@/features/admin/hooks/useCanWrite";
 import { useItems } from "@/features/admin/hooks/useItems";
+import { usePlayers } from "@/features/admin/hooks/usePlayers";
 import {
   useChangeItems,
   useInventory,
@@ -26,24 +27,106 @@ import {
 } from "@/features/admin/hooks/useInventory";
 import { formatDate, formatNumber, rarityTone, titleCase } from "@/lib/format";
 
-export function InventorySection() {
+export function InventorySection({
+  playerId,
+  onViewPlayer,
+  onBackToInventory,
+}: {
+  playerId: string | null;
+  onViewPlayer: (playerId: string) => void;
+  onBackToInventory: () => void;
+}) {
   const canWrite = useCanWrite();
   const [tab, setTab] = useState<"inventory" | "history">("inventory");
   const [search, setSearch] = useState("");
+  const [playerSearch, setPlayerSearch] = useState("");
   const [page, setPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const query = useMemo(
     () => ({
-      ...(search.trim() ? { query: search.trim() } : {}),
+      ...(playerId ? { playerId } : search.trim() ? { query: search.trim() } : {}),
       page,
-      pageSize: 20,
+      pageSize: playerId ? 100 : 20,
     }),
-    [search, page],
+    [search, page, playerId],
   );
   const inventory = useInventory(query);
+  const playerResults = usePlayers({
+    ...(playerSearch.trim() ? { query: playerSearch.trim() } : {}),
+    sortBy: "createdAt",
+    sortDir: "desc",
+    page: 1,
+    pageSize: 10,
+  });
+  const selectedPlayer = usePlayers({
+    ...(playerId ? { query: playerId } : {}),
+    sortBy: "createdAt",
+    sortDir: "desc",
+    page: 1,
+    pageSize: 10,
+  });
   const history = useInventoryHistory({ page: historyPage, pageSize: 20 });
+
+  if (playerId) {
+    const rows = inventory.data?.items ?? [];
+    const player = rows[0] ?? selectedPlayer.data?.items.find((entry) => entry.id === playerId);
+    return (
+      <div className="flex flex-col gap-5">
+        <PageHeader
+          title={player?.username ?? player?.discordId ?? "Player inventory"}
+          description={player ? `Inventory for ${player.username ?? player.discordId}` : "Player inventory"}
+          actions={
+            <Button type="button" variant="outline" size="sm" onClick={onBackToInventory}>
+              <ArrowLeft /> Back to inventories
+            </Button>
+          }
+        />
+        <Panel
+          title="Items"
+          description={`${inventory.data?.total ?? 0} ${(inventory.data?.total ?? 0) === 1 ? "stack" : "stacks"}`}
+        >
+          {inventory.isLoading || selectedPlayer.isLoading ? <LoadingBlock rows={5} /> : null}
+          {inventory.isError ? (
+            <ErrorBlock message={adminErrorText(inventory.error)} onRetry={() => inventory.refetch()} />
+          ) : null}
+          {inventory.data && !selectedPlayer.isError && !player ? (
+            <EmptyBlock>Player not found.</EmptyBlock>
+          ) : null}
+          {inventory.data && player && rows.length === 0 ? <EmptyBlock>This player has no inventory items.</EmptyBlock> : null}
+          {rows.length > 0 ? (
+            <>
+              <Table headers={["Item", "Category", "Rarity", "Quantity", "Updated"]}>
+                {rows.map((row) => (
+                  <tr key={row.id}>
+                    <td className="px-3 py-2">
+                      <div className="font-medium">{row.itemName}</div>
+                      <div className="font-mono text-xs text-muted-foreground">{row.itemId}</div>
+                    </td>
+                    <td className="px-3 py-2">{titleCase(row.category)}</td>
+                    <td className="px-3 py-2"><Badge tone={rarityTone(row.rarity)}>{titleCase(row.rarity)}</Badge></td>
+                    <td className="px-3 py-2 tabular-nums">{formatNumber(row.quantity)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{formatDate(row.updatedAt)}</td>
+                  </tr>
+                ))}
+              </Table>
+              {inventory.data && inventory.data.totalPages > 1 ? (
+                <div className="mt-3">
+                  <Pagination
+                    page={inventory.data.page}
+                    totalPages={inventory.data.totalPages}
+                    total={inventory.data.total}
+                    onPage={setPage}
+                  />
+                </div>
+              ) : null}
+            </>
+          ) : null}
+        </Panel>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -80,6 +163,35 @@ export function InventorySection() {
 
       {tab === "inventory" ? (
         <>
+          <Panel title="Find a player" description="Search by player ID, username, or Discord ID, then open their inventory.">
+            <Field
+              id="inventory-player-search"
+              label="Player search"
+              placeholder="Player ID, username, or Discord ID"
+              value={playerSearch}
+              onChange={(event) => setPlayerSearch(event.target.value)}
+            />
+            {playerSearch.trim() ? (
+              <div className="mt-3 overflow-hidden rounded-lg border divide-y">
+                {playerResults.isLoading ? <div className="p-3"><LoadingBlock rows={2} /></div> : null}
+                {playerResults.isError ? <div className="p-3"><ErrorBlock message={adminErrorText(playerResults.error)} onRetry={() => playerResults.refetch()} /></div> : null}
+                {playerResults.data?.items.map((player) => (
+                  <div key={player.id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">{player.username ?? player.displayName}</div>
+                      <div className="truncate font-mono text-xs text-muted-foreground">{player.id} · Discord {player.discordId}</div>
+                    </div>
+                    <Button type="button" size="sm" variant="outline" onClick={() => onViewPlayer(player.id)}>
+                      <Eye /> View inventory
+                    </Button>
+                  </div>
+                ))}
+                {playerResults.data && playerResults.data.items.length === 0 ? (
+                  <div className="p-3"><EmptyBlock>No players match this search.</EmptyBlock></div>
+                ) : null}
+              </div>
+            ) : null}
+          </Panel>
           <Panel>
             <Field
               id="inventory-search"

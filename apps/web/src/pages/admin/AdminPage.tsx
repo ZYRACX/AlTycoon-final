@@ -119,10 +119,14 @@ const SECTION_LABEL: Record<AdminSection, string> = {
 };
 
 function sectionFromHash(): AdminSection {
-  const raw = window.location.hash.replace(/^#\/admin\/?/, "");
+  const raw = window.location.hash.replace(/^#\/admin\/?/, "").split("?")[0] ?? "";
   return Object.prototype.hasOwnProperty.call(SECTION_LABEL, raw)
     ? (raw as AdminSection)
     : "dashboard";
+}
+
+function inventoryPlayerFromHash(): string | null {
+  return new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("player");
 }
 
 export function AdminPage({
@@ -137,11 +141,15 @@ export function AdminPage({
   onExitGame: () => void;
 }) {
   const [section, setSection] = useState<AdminSection>(() => sectionFromHash());
+  const [inventoryPlayerId, setInventoryPlayerId] = useState<string | null>(() => inventoryPlayerFromHash());
   const [menuOpen, setMenuOpen] = useState(false);
   const me = useAdminMe();
 
   useEffect(() => {
-    const onHash = () => setSection(sectionFromHash());
+    const onHash = () => {
+      setSection(sectionFromHash());
+      setInventoryPlayerId(inventoryPlayerFromHash());
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -293,7 +301,21 @@ export function AdminPage({
           {section === "analytics" ? <AnalyticsSection /> : null}
           {section === "players" ? <PlayersSection /> : null}
           {section === "items" ? <ItemsSection /> : null}
-          {section === "inventory" ? <InventorySection /> : null}
+          {section === "inventory" ? (
+            <InventorySection
+              playerId={inventoryPlayerId}
+              onViewPlayer={(playerId) => {
+                window.location.hash = `#/admin/inventory?player=${encodeURIComponent(playerId)}`;
+                setInventoryPlayerId(playerId);
+                window.scrollTo({ top: 0 });
+              }}
+              onBackToInventory={() => {
+                window.location.hash = "#/admin/inventory";
+                setInventoryPlayerId(null);
+                window.scrollTo({ top: 0 });
+              }}
+            />
+          ) : null}
           {section === "economy" ? <EconomySection /> : null}
           {section === "mining" ? <MiningSection /> : null}
           {section === "manufacturing" ? <ManufacturingSection /> : null}

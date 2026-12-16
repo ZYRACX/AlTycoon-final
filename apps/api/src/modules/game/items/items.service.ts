@@ -138,6 +138,7 @@ export class ItemsService {
   ): Promise<Paginated<import("@tycoon/shared").InventoryAdminRow>> {
     const where: Prisma.InventoryWhereInput = {
       quantity: { gt: 0 },
+      ...(query.playerId ? { playerId: query.playerId } : {}),
       ...(query.query
         ? {
             OR: [
