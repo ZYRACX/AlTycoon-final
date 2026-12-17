@@ -132,6 +132,41 @@ describe("mining helpers", () => {
   });
 });
 
+describe("MiningService.updateConfig", () => {
+  it("keeps only Resource items with a weight above zero", async () => {
+    const resources = [
+      { id: "stone", name: "Stone", rarity: "COMMON" as const, emojiName: "stone", isActive: true },
+      { id: "coop_seed", name: "Coop Seed", rarity: "COMMON" as const, emojiName: "coop_seed", isActive: true },
+    ];
+    const prisma = {
+      item: { findMany: jest.fn(async () => resources) },
+    };
+    const config = {
+      load: jest.fn(),
+      updateMiningConfig: jest.fn(async () => ({})),
+    };
+    const service = new MiningService(
+      prisma as unknown as PrismaService,
+      config as unknown as GameConfigService,
+      {} as CooldownsService,
+      {} as InventoryService,
+      new LevelingService(),
+    );
+    const actor = { id: "a1", username: "admin", role: "OWNER" as const };
+
+    await service.updateConfig(
+      { weights: { stone: 5, coop_seed: 0, iron_bar: 3 } },
+      actor,
+    );
+
+    expect(config.updateMiningConfig).toHaveBeenCalledWith(
+      { weights: { stone: 5 } },
+      actor,
+      resources,
+    );
+  });
+});
+
 describe("MiningService.mine", () => {
   it("mines ten weighted drops, applies the pickaxe multiplier and awards XP", async () => {
     const tx = makeTx();
@@ -183,6 +218,10 @@ describe("MiningService.mine", () => {
     expect((error as AppError).code).toBe("COOLDOWN_ACTIVE");
     expect(addItemTx).not.toHaveBeenCalled();
     expect(tx.miningOperation.create).not.toHaveBeenCalled();
+  });
+
+  it("ignores resources with zero weight", async () => {
+    expect(() => pickWeighted([["stone", 0]], () => 0.5)).toThrow(AppError);
   });
 
   it("refuses a banned player before mining", async () => {

@@ -193,10 +193,11 @@ export const GAME_SETTING_DEFAULTS = {
 
 // Reward weights for the MVP resources. They can be changed in the admin panel.
 export const DEFAULT_MINING_WEIGHTS: Record<string, number> = {
-  stone: 40,
+  stone: 35,
   coal: 25,
   copper_ore: 15,
   iron_ore: 10,
+  cobalt_ore: 5,
   gold_ore: 7,
   diamond: 3,
 };
@@ -206,6 +207,7 @@ export const ITEM_EMOJIS: Record<string, string> = {
   stone: "stone",
   coal: "coal",
   copper_ore: "copper_ore",
+  cobalt_ore: "cobalt_ore",
   iron_ore: "iron_ore",
   gold_ore: "gold_ore",
   diamond: "diamond",
@@ -226,6 +228,7 @@ export const FALLBACK_EMOJIS: Record<string, string> = {
   stone: "🪨",
   coal: "⚫",
   copper_ore: "🟠",
+  cobalt_ore: "🔷",
   iron_ore: "🔩",
   gold_ore: "🟡",
   diamond: "💎",

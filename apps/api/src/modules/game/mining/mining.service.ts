@@ -162,11 +162,29 @@ export class MiningService {
     return this.config.getMiningConfig(await this.resourceList());
   }
 
+  // Only Resource items with a weight above zero belong to mining. This keeps
+  // resources from other systems out unless an admin adds them here.
   async updateConfig(
     input: MiningConfigUpdateInput,
     actor: AdminActor,
   ): Promise<MiningConfigView> {
-    return this.config.updateMiningConfig(input, actor, await this.resourceList());
+    const resources = await this.resourceList();
+    let nextInput = input;
+    if (input.weights) {
+      const allowed = new Set(resources.map((resource) => resource.id));
+      const weights: Record<string, number> = {};
+      for (const [id, weight] of Object.entries(input.weights)) {
+        if (allowed.has(id) && weight > 0) weights[id] = weight;
+      }
+      if (Object.keys(weights).length === 0) {
+        throw new AppError(
+          "VALIDATION_FAILED",
+          "Give at least one resource weight above zero.",
+        );
+      }
+      nextInput = { ...input, weights };
+    }
+    return this.config.updateMiningConfig(nextInput, actor, resources);
   }
 
   async statistics(): Promise<MiningStatistics> {
@@ -216,13 +234,14 @@ export class MiningService {
     const items = await this.prisma.item.findMany({
       where: { category: "RESOURCE" },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, rarity: true, emojiName: true },
+      select: { id: true, name: true, rarity: true, emojiName: true, isActive: true },
     });
     return items.map((item) => ({
       id: item.id,
       name: item.name,
       rarity: item.rarity as ItemRarity,
       emojiName: item.emojiName,
+      isActive: item.isActive,
     }));
   }
 }

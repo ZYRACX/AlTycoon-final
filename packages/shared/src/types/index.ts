@@ -387,7 +387,13 @@ export type MiningConfigView = {
   cooldownSeconds: number;
   miningXp: number;
   weights: Record<string, number>;
-  resources: { id: string; name: string; rarity: ItemRarity; emojiName: string }[];
+  resources: {
+    id: string;
+    name: string;
+    rarity: ItemRarity;
+    emojiName: string;
+    isActive: boolean;
+  }[];
 };
 
 export type MiningStatistics = {
