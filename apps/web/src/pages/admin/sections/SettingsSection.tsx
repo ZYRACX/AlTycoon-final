@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/field";
 import { TextAreaField, ToggleField } from "@/components/admin/form-controls";
 import {
+  Badge,
   ConfirmDialog,
   ErrorBlock,
   LoadingBlock,
@@ -12,6 +13,7 @@ import {
 } from "@/components/admin/primitives";
 import { adminErrorText } from "@/features/admin/errors";
 import { useCanWrite } from "@/features/admin/hooks/useCanWrite";
+import { useExplorationConfig } from "@/features/admin/hooks/useExploration";
 import { useSettings, useUpdateSettings } from "@/features/admin/hooks/useSettings";
 
 type FormState = {
@@ -38,6 +40,7 @@ export function SettingsSection() {
   const canWrite = useCanWrite();
   const settings = useSettings();
   const update = useUpdateSettings();
+  const exploration = useExplorationConfig();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
@@ -226,6 +229,34 @@ export function SettingsSection() {
                 Your role can view settings but not change them.
               </p>
             )}
+          </div>
+        ) : null}
+      </Panel>
+
+      <Panel title="Exploration configuration">
+        {exploration.isLoading ? <LoadingBlock rows={3} /> : null}
+        {exploration.isError ? (
+          <ErrorBlock
+            message={adminErrorText(exploration.error)}
+            onRetry={() => exploration.refetch()}
+          />
+        ) : null}
+        {exploration.data ? (
+          <div className="flex flex-col gap-3 text-sm">
+            <p className="text-muted-foreground">
+              Cooldown: {exploration.data.cooldownSeconds}s · XP per exploration:{" "}
+              {exploration.data.explorationXp}. Change weights on the Exploration page.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(exploration.data.weights).map(([id, weight]) => {
+                const item = exploration.data?.items.find((row) => row.id === id);
+                return (
+                  <Badge key={id} tone="neutral">
+                    {item?.name ?? id}: {weight}
+                  </Badge>
+                );
+              })}
+            </div>
           </div>
         ) : null}
       </Panel>

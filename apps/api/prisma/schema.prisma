@@ -59,6 +59,7 @@ enum AuditAction {
 
 enum CooldownAction {
   MINING
+  EXPLORATION
 }
 
 enum ModerationAction {

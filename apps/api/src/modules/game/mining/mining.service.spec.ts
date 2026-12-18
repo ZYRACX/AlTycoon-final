@@ -133,10 +133,10 @@ describe("mining helpers", () => {
 });
 
 describe("MiningService.updateConfig", () => {
-  it("keeps only Resource items with a weight above zero", async () => {
+  it("accepts any catalog item with a weight above zero", async () => {
     const resources = [
       { id: "stone", name: "Stone", rarity: "COMMON" as const, emojiName: "stone", isActive: true },
-      { id: "coop_seed", name: "Coop Seed", rarity: "COMMON" as const, emojiName: "coop_seed", isActive: true },
+      { id: "scrap_metal", name: "Scrap Metal", rarity: "COMMON" as const, emojiName: "scrap_metal", isActive: true },
     ];
     const prisma = {
       item: { findMany: jest.fn(async () => resources) },
@@ -155,12 +155,12 @@ describe("MiningService.updateConfig", () => {
     const actor = { id: "a1", username: "admin", role: "OWNER" as const };
 
     await service.updateConfig(
-      { weights: { stone: 5, coop_seed: 0, iron_bar: 3 } },
+      { weights: { stone: 5, scrap_metal: 3, iron_bar: 0 } },
       actor,
     );
 
     expect(config.updateMiningConfig).toHaveBeenCalledWith(
-      { weights: { stone: 5 } },
+      { weights: { stone: 5, scrap_metal: 3 } },
       actor,
       resources,
     );

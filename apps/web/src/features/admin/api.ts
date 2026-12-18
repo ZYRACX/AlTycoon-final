@@ -15,6 +15,8 @@ import type {
   EconomyOverview,
   EconomyStatistics,
   EquipmentCreateInput,
+  ExplorationConfigUpdateInput,
+  ExplorationConfigView,
   EquipmentUpdateInput,
   EquipmentView,
   GameSettingsView,
@@ -191,6 +193,20 @@ export function updateMiningConfig(input: MiningConfigUpdateInput): Promise<Mini
 
 export function fetchMiningStatistics(): Promise<MiningStatistics> {
   return apiFetch<MiningStatistics>("/admin/mining/statistics");
+}
+
+// Exploration
+export function fetchExplorationConfig(): Promise<ExplorationConfigView> {
+  return apiFetch<ExplorationConfigView>("/admin/exploration/config");
+}
+
+export function updateExplorationConfig(
+  input: ExplorationConfigUpdateInput,
+): Promise<ExplorationConfigView> {
+  return apiFetch<ExplorationConfigView>("/admin/exploration/config", {
+    method: "PATCH",
+    body: input,
+  });
 }
 
 // Manufacturing

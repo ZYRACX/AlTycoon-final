@@ -9,6 +9,9 @@ export const COMMAND_DEFINITIONS = [
     .setDescription("Show your balance, level and pickaxe"),
   new SlashCommandBuilder().setName("mine").setDescription("Mine one resource"),
   new SlashCommandBuilder()
+    .setName("explore")
+    .setDescription("Explore for scrap materials"),
+  new SlashCommandBuilder()
     .setName("manufacture")
     .setDescription("Turn ore into pure metal")
     .addStringOption((option) =>
@@ -70,6 +73,7 @@ export const MESSAGE_COMMANDS = [
   { name: "start", aliases: [] },
   { name: "profile", aliases: [] },
   { name: "mine", aliases: [] },
+  { name: "explore", aliases: [] },
   { name: "manufacture", aliases: [] },
   { name: "inventory", aliases: [] },
   { name: "sell", aliases: [] },

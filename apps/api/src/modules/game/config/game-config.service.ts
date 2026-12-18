@@ -1,7 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import type { GameConfig } from "@prisma/client";
 import {
+  DEFAULT_EXPLORATION_WEIGHTS,
   DEFAULT_MINING_WEIGHTS,
+  EXPLORATION_WEIGHTS_KEY,
   GAME_SETTING_DEFAULTS,
   GAME_SETTING_KEYS,
   MANUFACTURING_CONFIG_KEY,
@@ -12,6 +14,7 @@ import {
   MANUFACTURING_RECIPES_MAX,
   MINING_WEIGHTS_KEY,
   type EconomyConfigUpdateInput,
+  type ExplorationConfigUpdateInput,
   type GameSettingsView,
   type ManufacturingRecipeInput,
   type MiningConfigUpdateInput,
@@ -28,6 +31,7 @@ const CACHE_TTL_MS = 30_000;
 type ConfigSet = {
   settings: GameSettingsView;
   weights: Record<string, number>;
+  explorationWeights: Record<string, number>;
   manufacturing: ManufacturingRecipeInput[];
 };
 
@@ -39,15 +43,20 @@ function asBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
 }
 
-function asWeights(value: unknown): Record<string, number> {
+function asWeights(
+  value: unknown,
+  fallback: Record<string, number> = DEFAULT_MINING_WEIGHTS,
+): Record<string, number> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return { ...DEFAULT_MINING_WEIGHTS };
+    return { ...fallback };
   }
   const out: Record<string, number> = {};
   for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
     if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) out[key] = raw;
   }
-  return Object.keys(out).length > 0 ? out : { ...DEFAULT_MINING_WEIGHTS };
+  // An explicitly saved empty/zero list means the system has no configured drops.
+  // Defaults apply only when no valid config object exists yet.
+  return out;
 }
 
 const DEFAULT_RECIPES: ManufacturingRecipeInput[] = MANUFACTURING_DEFAULT_RECIPES.map(
@@ -131,7 +140,12 @@ export class GameConfigService {
     const rows = await this.prisma.gameConfig.findMany({
       where: {
         key: {
-          in: [...Object.values(GAME_SETTING_KEYS), MINING_WEIGHTS_KEY, MANUFACTURING_CONFIG_KEY],
+          in: [
+            ...Object.values(GAME_SETTING_KEYS),
+            MINING_WEIGHTS_KEY,
+            EXPLORATION_WEIGHTS_KEY,
+            MANUFACTURING_CONFIG_KEY,
+          ],
         },
       },
     });
@@ -165,9 +179,13 @@ export class GameConfigService {
       ),
     };
     const weights = asWeights(byKey.get(MINING_WEIGHTS_KEY));
+    const explorationWeights = asWeights(
+      byKey.get(EXPLORATION_WEIGHTS_KEY),
+      DEFAULT_EXPLORATION_WEIGHTS,
+    );
     const manufacturing = asRecipeList(byKey.get(MANUFACTURING_CONFIG_KEY));
 
-    const value: ConfigSet = { settings, weights, manufacturing };
+    const value: ConfigSet = { settings, weights, explorationWeights, manufacturing };
     this.cache = { at: Date.now(), value };
     return value;
   }
@@ -178,6 +196,10 @@ export class GameConfigService {
 
   async getWeights(): Promise<Record<string, number>> {
     return (await this.load()).weights;
+  }
+
+  async getExplorationWeights(): Promise<Record<string, number>> {
+    return (await this.load()).explorationWeights;
   }
 
   private async write(
@@ -252,7 +274,7 @@ export class GameConfigService {
   async updateMiningConfig(
     input: MiningConfigUpdateInput,
     actor: AdminActor,
-    resources: MiningConfigView["resources"],
+    items: MiningConfigView["items"],
   ): Promise<MiningConfigView> {
     const entries: { key: string; value: unknown }[] = [];
     if (input.cooldownSeconds !== undefined) {
@@ -268,7 +290,7 @@ export class GameConfigService {
       entries.push({ key: MINING_WEIGHTS_KEY, value: input.weights });
     }
     if (entries.length > 0) await this.write(entries, actor, input.reason);
-    return this.getMiningConfig(resources);
+    return this.getMiningConfig(items);
   }
 
   async updateEconomyConfig(
@@ -293,6 +315,20 @@ export class GameConfigService {
     return (await this.load()).manufacturing;
   }
 
+  async updateExplorationConfig(
+    input: ExplorationConfigUpdateInput,
+    actor: AdminActor,
+  ): Promise<Record<string, number>> {
+    if (input.weights !== undefined) {
+      await this.write(
+        [{ key: EXPLORATION_WEIGHTS_KEY, value: input.weights }],
+        actor,
+        input.reason,
+      );
+    }
+    return this.getExplorationWeights();
+  }
+
   async updateManufacturingRecipes(
     recipes: ManufacturingRecipeInput[],
     actor: AdminActor,
@@ -311,14 +347,14 @@ export class GameConfigService {
   }
 
   async getMiningConfig(
-    resources: MiningConfigView["resources"] = [],
+    items: MiningConfigView["items"] = [],
   ): Promise<MiningConfigView> {
     const { settings, weights } = await this.load();
     return {
       cooldownSeconds: settings.miningCooldownSeconds,
       miningXp: settings.miningXp,
       weights,
-      resources,
+      items,
     };
   }
 }

@@ -514,9 +514,11 @@ Role column. Responses use the shared types in `packages/shared/src/types`.
 
 | Method | Path | Role | Notes |
 | --- | --- | --- | --- |
-| GET | `/admin/mining/config` | any | cooldown, mining XP, weights, resource list |
+| GET | `/admin/mining/config` | any | cooldown, mining XP, weights, full item catalog list |
 | PATCH | `/admin/mining/config` | OWNER, ADMINISTRATOR | `{ cooldownSeconds?, miningXp?, weights?, reason? }` |
 | GET | `/admin/mining/statistics` | any | total operations, distribution, recent operations |
+| GET | `/admin/exploration/config` | any | cooldown, exploration XP, weights, full item catalog list |
+| PATCH | `/admin/exploration/config` | OWNER, ADMINISTRATOR | `{ weights?, reason? }` |
 | GET | `/admin/manufacturing/config` | any | current `ManufacturingConfigView` with the recipe list |
 | PATCH | `/admin/manufacturing/config` | OWNER, ADMINISTRATOR | `{ recipes: [{ id, inputItemId, outputItemId, inputQuantity, outputQuantity, durationSeconds, byproductItemId, byproductChancePercent, byproductQuantity, isActive }], reason? }` (replaces the recipe list) |
 | DELETE | `/admin/manufacturing/jobs/:playerId` | OWNER, ADMINISTRATOR | cancel a player's running job to recover a job that cannot be collected; writes a `MANUFACTURING_JOB_CANCEL` audit row |
@@ -558,6 +560,7 @@ other caller and validate all input with shared zod schemas.
 | POST | `/bot/players/start` | `{ discordId, username?, displayName? }` | find or create the global account; returns `{ profile, created }` |
 | GET | `/bot/players/:discordId` | — | player profile; banned players get `ACCOUNT_BANNED` |
 | POST | `/bot/players/:discordId/mine` | — | one mining operation |
+| POST | `/bot/players/:discordId/explore` | — | one exploration: finds 1 random scrap item, uses the `EXPLORATION` cooldown, returns `ExplorationResult` |
 | GET | `/bot/players/:discordId/manufacturing` | — | `ManufacturingStatusView`: recipe list with item names and the player's job, if one exists |
 | POST | `/bot/players/:discordId/manufacturing/start` | `{ recipeId, quantity? }` | consume the total input and start one job for `quantity` batches; `ManufacturingStatusView` |
 | POST | `/bot/players/:discordId/manufacturing/collect` | — | collect a ready job; `ManufacturingCollectResult` with `output` item/quantity and `byproduct` item/quantity or `null` (byproduct is rolled once per batch; a byproduct that does not fit is skipped) |

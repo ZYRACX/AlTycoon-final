@@ -163,6 +163,15 @@ adds `cobalt_ore: 5` to `mining_weights` when that key is missing. Existing
 weights are kept, so a database seeded by `game_foundation` (stone 40) ends
 with stone 40 and cobalt_ore 5 after this migration.
 
+### Exploration (migration `exploration_system`)
+
+The `exploration_system` migration adds `EXPLORATION` to the `CooldownAction`
+enum, adds the scrap items `scrap_metal` (Scrap Metal), `shattered_glass`
+(Shattered Glass) and `broken_bulb` (Broken Bulb) as active `MATERIAL` items
+with sell prices 8, 4 and 3, and seeds `exploration_weights` in `game_config`
+with `{ "scrap_metal": 50, "shattered_glass": 30, "broken_bulb": 20 }` using
+`ON CONFLICT DO NOTHING` so existing admin edits are kept.
+
 ### session change
 
 Migration `20261210082234_session_started_at` adds `session.started_at`

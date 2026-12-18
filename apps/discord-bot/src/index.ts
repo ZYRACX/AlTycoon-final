@@ -344,6 +344,23 @@ async function main(): Promise<void> {
       return;
     }
 
+    if (name === "explore") {
+      const result = await api.explore(identity.discordId);
+      const levelLine = result.leveledUp
+        ? `\n**Level up!** You are now level **${result.level}**.`
+        : "";
+      await interaction.reply({
+        embeds: [
+          {
+            title: "Exploration results",
+            description: `Found ${emoji.format(result.item.emojiName)} **${result.quantity}x ${result.item.name}** (sells for $${result.item.sellPrice}).\n\n+**${result.xpGained} XP** · ${result.xp}/${result.xpToNext} XP${levelLine}\nNext explore: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`,
+            color: 0x2dd4bf,
+          },
+        ],
+      });
+      return;
+    }
+
     if (name === "manufacture") {
       const current = await api.getManufacturing(identity.discordId);
       if (!current.job) {
@@ -569,6 +586,10 @@ async function main(): Promise<void> {
       const levelLine = result.leveledUp ? ` Level up! You are now level **${result.level}**.` : "";
       const drops = result.items.map(({ item, quantity }) => `${emoji.format(item.emojiName)} **${quantity}x ${item.name}**`).join("\n");
       await reply(`**Mining results · 10 rolls**\n${drops}\n\n+**${result.xpGained} XP** (${result.xp}/${result.xpToNext} XP).${levelLine} Next mine: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`);
+    } else if (name === "explore") {
+      const result = await api.explore(identity.discordId);
+      const levelLine = result.leveledUp ? ` Level up! You are now level **${result.level}**.` : "";
+      await reply(`**Exploration results**\nFound ${emoji.format(result.item.emojiName)} **${result.quantity}x ${result.item.name}** (sells for $${result.item.sellPrice}).\n\n+**${result.xpGained} XP** (${result.xp}/${result.xpToNext} XP).${levelLine} Next explore: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`);
     } else if (name === "manufacture") {
       const current = await api.getManufacturing(identity.discordId);
       if (!current.job) {

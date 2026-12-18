@@ -31,7 +31,7 @@ export function MiningSection() {
   const config = useMiningConfig();
   const statistics = useMiningStatistics();
   const update = useUpdateMiningConfig();
-  const resourceRows = config.data?.resources ?? [];
+  const itemRows = config.data?.items ?? [];
 
   const [cooldown, setCooldown] = useState("");
   const [miningXp, setMiningXp] = useState("");
@@ -45,8 +45,8 @@ export function MiningSection() {
     setCooldown(String(config.data.cooldownSeconds));
     setMiningXp(String(config.data.miningXp));
     const next: Record<string, string> = {};
-    for (const resource of config.data.resources) {
-      next[resource.id] = String(config.data.weights[resource.id] ?? 0);
+    for (const item of config.data.items) {
+      next[item.id] = String(config.data.weights[item.id] ?? 0);
     }
     setWeights(next);
   }, [config.data]);
@@ -64,26 +64,20 @@ export function MiningSection() {
       setError("Mining XP must be a non-negative whole number.");
       return;
     }
-    let total = 0;
     let included = 0;
-    for (const resource of resourceRows) {
-      const raw = weights[resource.id] ?? "0";
+    for (const item of itemRows) {
+      const raw = weights[item.id] ?? "0";
       const value = Number(raw);
       if (raw.trim() === "" || !Number.isFinite(value) || value < 0) {
-        setError(`Weight for ${resource.name} must be zero or more.`);
+        setError(`Weight for ${item.name} must be zero or more.`);
         return;
       }
       if (value > 0) {
-        total += value;
         included += 1;
       }
     }
-    if (total <= 0) {
-      setError("At least one resource weight must be above zero.");
-      return;
-    }
     if (included > MAX_MINING_WEIGHTS) {
-      setError(`You can add at most ${MAX_MINING_WEIGHTS} resources to mining.`);
+      setError(`You can add at most ${MAX_MINING_WEIGHTS} items to mining.`);
       return;
     }
     setError("");
@@ -92,9 +86,9 @@ export function MiningSection() {
 
   async function save() {
     const parsedWeights: Record<string, number> = {};
-    for (const resource of resourceRows) {
-      const value = Number(weights[resource.id] ?? 0);
-      if (Number.isFinite(value) && value > 0) parsedWeights[resource.id] = value;
+    for (const item of itemRows) {
+      const value = Number(weights[item.id] ?? 0);
+      if (Number.isFinite(value) && value > 0) parsedWeights[item.id] = value;
     }
     try {
       await update.mutateAsync({
@@ -116,7 +110,7 @@ export function MiningSection() {
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Mining"
-        description="Mining cooldown, XP and resource weights. Changes apply to the Discord bot too."
+        description="Mining cooldown, XP and item weights. Changes apply to the Discord bot too."
       />
 
       <Panel title="Mining configuration">
@@ -150,47 +144,46 @@ export function MiningSection() {
             </div>
 
             <div>
-              <h3 className="mb-2 text-sm font-semibold">Mining resources</h3>
+              <h3 className="mb-2 text-sm font-semibold">Mining items</h3>
               <p className="mb-3 text-xs text-muted-foreground">
-                Set a weight above zero to include a resource in mining. Resources with weight 0 are
-                not mined, even if they use the Resource category for another system. Higher weight
-                means a higher chance.
+                Set a weight above zero to include any item from the Items catalog in mining.
+                Weight 0 removes it from this system. Higher weight means a higher chance.
               </p>
-              {resourceRows.length === 0 ? (
-                <EmptyBlock>No Resource item exists yet. Create one on the Items page first.</EmptyBlock>
+              {itemRows.length === 0 ? (
+                <EmptyBlock>No catalog item exists yet. Create one on the Items page first.</EmptyBlock>
               ) : null}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {resourceRows.map((resource) => {
-                  const value = Number(weights[resource.id] ?? "0");
+                {itemRows.map((item) => {
+                  const value = Number(weights[item.id] ?? "0");
                   const included = Number.isFinite(value) && value > 0;
                   return (
-                    <div key={resource.id} className="rounded-lg border p-3">
+                    <div key={item.id} className="rounded-lg border p-3">
                       <div className="mb-2 flex items-center justify-between gap-2 text-sm">
-                        <span className="font-medium">{resource.name}</span>
+                        <span className="font-medium">{item.name}</span>
                         <span className="font-mono text-xs text-muted-foreground">
-                          {resource.id}
+                          {item.id}
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge tone={rarityTone(resource.rarity)}>
-                          {titleCase(resource.rarity)}
+                        <Badge tone={rarityTone(item.rarity)}>
+                          {titleCase(item.rarity)}
                         </Badge>
                         {included ? <Badge tone="good">In mining</Badge> : null}
-                        {!resource.isActive ? <Badge tone="bad">Disabled</Badge> : null}
+                        {!item.isActive ? <Badge tone="bad">Disabled</Badge> : null}
                       </div>
                       <div className="mt-2">
                         <Field
-                          id={`weight-${resource.id}`}
+                          id={`weight-${item.id}`}
                           label="Weight"
                           type="number"
                           min={0}
                           step={1}
                           disabled={!canWrite}
-                          value={weights[resource.id] ?? "0"}
+                          value={weights[item.id] ?? "0"}
                           onChange={(event) =>
                             setWeights((current) => ({
                               ...current,
-                              [resource.id]: event.target.value,
+                              [item.id]: event.target.value,
                             }))
                           }
                         />

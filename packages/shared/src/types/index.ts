@@ -272,6 +272,17 @@ export type MiningResult = {
   totalMined: number;
 };
 
+export type ExplorationResult = {
+  item: ItemView;
+  quantity: number;
+  xpGained: number;
+  xp: number;
+  level: number;
+  leveledUp: boolean;
+  xpToNext: number;
+  cooldownExpiresAt: string;
+};
+
 export type SellLineView = {
   itemId: string;
   name: string;
@@ -387,7 +398,7 @@ export type MiningConfigView = {
   cooldownSeconds: number;
   miningXp: number;
   weights: Record<string, number>;
-  resources: {
+  items: {
     id: string;
     name: string;
     rarity: ItemRarity;
@@ -408,6 +419,19 @@ export type MiningStatistics = {
     operations: number;
   }[];
   recent: MiningOperationView[];
+};
+
+export type ExplorationConfigView = {
+  cooldownSeconds: number;
+  explorationXp: number;
+  weights: Record<string, number>;
+  items: {
+    id: string;
+    name: string;
+    rarity: ItemRarity;
+    emojiName: string;
+    isActive: boolean;
+  }[];
 };
 
 export type GameSettingsView = {

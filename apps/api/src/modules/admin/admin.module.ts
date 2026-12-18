@@ -7,6 +7,7 @@ import { AdminAuditController } from "./admin-audit.controller";
 import { AdminDiscordController } from "./admin-discord.controller";
 import { AdminEconomyController } from "./admin-economy.controller";
 import { AdminEquipmentController } from "./admin-equipment.controller";
+import { AdminExplorationController } from "./admin-exploration.controller";
 import { AdminInventoryController } from "./admin-inventory.controller";
 import { AdminItemsController } from "./admin-items.controller";
 import { AdminManufacturingController } from "./admin-manufacturing.controller";
@@ -32,6 +33,7 @@ import { AdminDashboardController } from "./admin-dashboard.controller";
     AdminInventoryController,
     AdminEconomyController,
     AdminMiningController,
+    AdminExplorationController,
     AdminManufacturingController,
     AdminEquipmentController,
     AdminDiscordController,

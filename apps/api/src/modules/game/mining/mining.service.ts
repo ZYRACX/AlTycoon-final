@@ -1,7 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { Item } from "@prisma/client";
 import {
-  DEFAULT_MINING_WEIGHTS,
   type ItemRarity,
   type ItemView,
   type MiningConfigUpdateInput,
@@ -61,7 +60,7 @@ export class MiningService {
     rng: () => number = Math.random,
   ): Promise<MiningResult> {
     const { settings, weights } = await this.config.load();
-    const usableWeights = Object.keys(weights).length > 0 ? weights : DEFAULT_MINING_WEIGHTS;
+    const usableWeights = weights;
 
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "player" WHERE id = ${playerId}::uuid FOR UPDATE`;
@@ -76,14 +75,13 @@ export class MiningService {
         where: {
           id: { in: Object.keys(usableWeights) },
           isActive: true,
-          category: "RESOURCE",
         },
       });
-      if (activeItems.length === 0) {
-        throw new AppError("ACTION_NOT_ALLOWED", "No active resource is available to mine.");
-      }
       const activeMap = new Map<string, Item>(activeItems.map((item) => [item.id, item]));
       const entries = Object.entries(usableWeights).filter(([id]) => activeMap.has(id));
+      if (entries.length === 0) {
+        throw new AppError("ACTION_NOT_ALLOWED", "No active item is configured for mining.");
+      }
       const cooldownExpiresAt = await this.cooldowns.consume(
         tx,
         playerId,
@@ -98,7 +96,7 @@ export class MiningService {
       for (let roll = 0; roll < 10; roll += 1) {
         const chosenId = pickWeighted(entries, rng);
         const item = activeMap.get(chosenId);
-        if (!item) throw new AppError("ACTION_NOT_ALLOWED", "No active resource is available to mine.");
+        if (!item) throw new AppError("ACTION_NOT_ALLOWED", "No active item is configured for mining.");
         const yielded = rollYield(multiplier, rng);
         quantity += yielded;
         const current = mined.get(item.id);
@@ -159,32 +157,25 @@ export class MiningService {
   }
 
   async getConfig(): Promise<MiningConfigView> {
-    return this.config.getMiningConfig(await this.resourceList());
+    return this.config.getMiningConfig(await this.itemList());
   }
 
-  // Only Resource items with a weight above zero belong to mining. This keeps
-  // resources from other systems out unless an admin adds them here.
+  // Every catalog item can be independently added to mining by its weight.
   async updateConfig(
     input: MiningConfigUpdateInput,
     actor: AdminActor,
   ): Promise<MiningConfigView> {
-    const resources = await this.resourceList();
+    const items = await this.itemList();
     let nextInput = input;
     if (input.weights) {
-      const allowed = new Set(resources.map((resource) => resource.id));
+      const allowed = new Set(items.map((item) => item.id));
       const weights: Record<string, number> = {};
       for (const [id, weight] of Object.entries(input.weights)) {
         if (allowed.has(id) && weight > 0) weights[id] = weight;
       }
-      if (Object.keys(weights).length === 0) {
-        throw new AppError(
-          "VALIDATION_FAILED",
-          "Give at least one resource weight above zero.",
-        );
-      }
       nextInput = { ...input, weights };
     }
-    return this.config.updateMiningConfig(nextInput, actor, resources);
+    return this.config.updateMiningConfig(nextInput, actor, items);
   }
 
   async statistics(): Promise<MiningStatistics> {
@@ -230,9 +221,8 @@ export class MiningService {
     };
   }
 
-  private async resourceList(): Promise<MiningConfigView["resources"]> {
+  private async itemList(): Promise<MiningConfigView["items"]> {
     const items = await this.prisma.item.findMany({
-      where: { category: "RESOURCE" },
       orderBy: { name: "asc" },
       select: { id: true, name: true, rarity: true, emojiName: true, isActive: true },
     });

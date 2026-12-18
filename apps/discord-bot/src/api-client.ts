@@ -11,6 +11,7 @@ import {
   type BotStatusReport,
   type EquipmentPurchaseResult,
   type EquipmentView,
+  type ExplorationResult,
   type InventoryView,
   type LeaderboardQueryInput,
   type ManufacturingCollectResult,
@@ -103,6 +104,13 @@ export class BotApiClient {
   mine(discordId: string): Promise<MiningResult> {
     return this.request<MiningResult>(
       `/bot/players/${encodeURIComponent(discordId)}/mine`,
+      { method: "POST" },
+    );
+  }
+
+  explore(discordId: string): Promise<ExplorationResult> {
+    return this.request<ExplorationResult>(
+      `/bot/players/${encodeURIComponent(discordId)}/explore`,
       { method: "POST" },
     );
   }

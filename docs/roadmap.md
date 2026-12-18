@@ -11,6 +11,7 @@ bot, the React app is an admin panel, and the NestJS API is the source of truth.
 | Admin roles, player management, audit, item/inventory/economy/mining/equipment/settings screens | Implemented |
 | PostgreSQL persistence and Prisma migrations for accounts and game systems | Implemented |
 | Game services for player accounts, mining, manufacturing, cooldowns, inventory, selling, leveling and equipment | Implemented |
+| Exploration system: `/explore` finds random scrap (scrap metal, shattered glass, broken bulb) with a cooldown; scrap can be sold | Implemented |
 | Manufacturing system: recipe list (pure iron, pure copper, pure gold and more) with admin-set input, output, time, byproduct chance, batch quantity and admin panel section | Implemented |
 | Discord bot with `/start`, `/profile`, `/mine`, `/manufacture`, `/inventory`, `/sell`, `/shop`, `/leaderboard`, `/status` | Implemented; requires Discord credentials and matching `BOT_API_SECRET` |
 | Shop select menu and inventory based item autocomplete | Implemented |

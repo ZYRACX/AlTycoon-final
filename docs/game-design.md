@@ -21,8 +21,9 @@ computes an outcome or writes game data directly.
 ## 2. Resources and mining
 
 Mining has a configurable cooldown (default 30 seconds). Each `/mine` operation
-makes 10 weighted rolls. Each roll picks one active resource by weight and adds
-the equipment-multiplier yield to inventory. The operation awards `miningXp × 10`
+makes 10 weighted rolls. Each roll picks one active catalog item configured for
+mining by weight and adds the equipment-multiplier yield to inventory. Item
+category does not limit which system can include it. The operation awards `miningXp × 10`
 XP, adds 10 to `totalMined`, adds the total yield to `totalItemsCollected`, and
 records one `MiningOperation` per mined item.
 
@@ -37,7 +38,9 @@ records one `MiningOperation` per mined item.
 | `diamond` | Diamond | Very rare | 3 | $300 |
 
 Weights, cooldown and mining XP are stored in `game_config` and editable in the
-dashboard. Inactive resources are skipped. If no active weighted resource exists,
+dashboard. Admins can add any item from the Items catalog by setting a positive
+weight, or remove it by setting its weight to 0. Inactive items are skipped. If
+no active weighted item exists,
 the action is refused with `ACTION_NOT_ALLOWED`. The seeded `mining_weights` row
 comes from the migrations; the `packages/shared` fallback default uses stone 35
 and cobalt_ore 5 (`docs/constants.md` §9).
@@ -58,6 +61,37 @@ Each of the 10 rolls applies the equipped pickaxe multiplier:
 The cooldown row is per `(playerId, MINING)`. While it is active the backend
 answers `COOLDOWN_ACTIVE` with the remaining seconds. A failed mine (for example
 a full inventory) rolls back the whole transaction, including the cooldown.
+
+### Exploration
+
+`/explore` searches for items in its independently configured item list. It is
+not mining: the pickaxe multiplier does not
+apply. Exploration has a cooldown of `EXPLORATION_COOLDOWN_S` (default 60
+seconds) on the per-player `EXPLORATION` cooldown row.
+
+Each exploration makes one weighted roll on the active exploration items and
+adds 1 unit to inventory. The weights are stored in `game_config` under
+`exploration_weights` and fall back to `DEFAULT_EXPLORATION_WEIGHTS` only before
+an admin has saved an exploration list. Admins can include any catalog item or
+remove it by setting its weight to 0. The mining and exploration lists are
+independent.
+
+| Item ID | Name | Rarity | Default weight | Sell price |
+| --- | --- | --- | ---: | ---: |
+| `scrap_metal` | Scrap Metal | Common | 50 | $8 |
+| `shattered_glass` | Shattered Glass | Common | 30 | $4 |
+| `broken_bulb` | Broken Bulb | Common | 20 | $3 |
+
+The exploration gives `EXPLORATION_XP` (10) XP, adds 1 to
+`totalItemsCollected`, and does not change `totalMined`. The operation is
+atomic: player row lock, banned check, cooldown check, inventory write,
+XP/level write and stats commit together. A failed exploration (for example a
+full inventory) rolls back the whole transaction, including the cooldown. A
+banned player is refused with `ACCOUNT_BANNED`. If no active exploration item
+has a positive weight, the action is refused with `ACTION_NOT_ALLOWED`.
+
+Scrap items are normal inventory items. They can be sold with `/sell` like any
+other item. Recycling is a planned later use and is not implemented.
 
 ## 3. Manufacturing
 
@@ -155,6 +189,7 @@ editable through admin endpoints.
 | `/start` | Create the global account, or show a welcome back message |
 | `/profile` | Money, level, XP, pickaxe and basic statistics |
 | `/mine` | Mine one resource with cooldown and equipment multiplier |
+| `/explore` | Search for one random scrap item with cooldown |
 | `/manufacture [recipe] [quantity]` | List recipes, start a recipe job, or collect a ready job |
 | `/inventory` | Inventory list and capacity |
 | `/sell [item] [amount]` | Sell one item, one stack or everything eligible |
@@ -181,7 +216,8 @@ reach Discord.
 
 Editable in the admin panel, persisted in `game_config`, audited on every
 change: `startingMoney`, `miningCooldownSeconds`, `miningXp`, `xpPerLevelBase`,
-`inventoryCapacity`, `sellMultiplier`, `shopEnabled`, `mining_weights` and
+`inventoryCapacity`, `sellMultiplier`, `shopEnabled`, `mining_weights`,
+`exploration_weights` (scrap item weights) and
 `manufacturing_config` (the recipe list: `id`, `inputItemId`, `outputItemId`,
 `inputQuantity`, `outputQuantity`, `durationSeconds`, `byproductItemId`,
 `byproductChancePercent`, `byproductQuantity`, `isActive`).
@@ -198,12 +234,12 @@ change: `startingMoney`, `miningCooldownSeconds`, `miningXp`, `xpPerLevelBase`,
 | Inventory or stack full | `INVENTORY_FULL` |
 | Equipment already owned | `ALREADY_OWNED` |
 | Unknown or disabled recipe | `NOT_FOUND` |
-| Disabled/unsupported action, active job, job not ready, no active mineable resource, or item with sell price 0 | `ACTION_NOT_ALLOWED` |
+| Disabled/unsupported action, active job, job not ready, no active mineable or exploration item, or item with sell price 0 | `ACTION_NOT_ALLOWED` |
 | Duplicate item/equipment id | `ITEM_EXISTS` |
 
 ## 12. Not in the MVP
 
-Player-to-player marketplace listings, item crafting, energy timers,
-server-specific Discord configuration and guild-level leaderboards are not
-implemented. The Marketplace dashboard page is an explicit empty state, not
+Player-to-player marketplace listings, item crafting, scrap recycling, energy
+timers, server-specific Discord configuration and guild-level leaderboards are
+not implemented. The Marketplace dashboard page is an explicit empty state, not
 mock data.
