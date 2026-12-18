@@ -5,7 +5,6 @@ import type {
   ItemCreateInput,
   ItemListQueryInput,
   ItemUpdateInput,
-  ItemSource,
   ItemView,
   Paginated,
 } from "@tycoon/shared";
@@ -81,9 +80,9 @@ export class ItemsService {
     try {
       const created = await this.prisma.$transaction(async (tx) => {
         const row = await tx.item.create({
-          data: { ...input, obtainedFrom: (input.obtainedFrom ?? []) as ItemSource[] },
+          data: { ...input, obtainedFrom: input.obtainedFrom ?? [] },
         });
-        await this.config.syncItemSourcesTx(tx, row.id, [], row.obtainedFrom as ItemSource[]);
+        await this.config.syncItemSourcesTx(tx, row.id, [], row.obtainedFrom);
         await this.audit.record(tx, actor, {
           action: "ITEM_CREATE",
           targetType: "item",
@@ -122,20 +121,10 @@ export class ItemsService {
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.item.update({
         where: { id },
-        data: {
-          ...input,
-          ...(input.obtainedFrom !== undefined
-            ? { obtainedFrom: input.obtainedFrom as ItemSource[] }
-            : {}),
-        },
+        data: input,
       });
       if (input.obtainedFrom !== undefined) {
-        await this.config.syncItemSourcesTx(
-          tx,
-          id,
-          before.obtainedFrom as ItemSource[],
-          row.obtainedFrom as ItemSource[],
-        );
+        await this.config.syncItemSourcesTx(tx, id, before.obtainedFrom, row.obtainedFrom);
       }
       await this.audit.record(tx, actor, {
         action: "ITEM_UPDATE",

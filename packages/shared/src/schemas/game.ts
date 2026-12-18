@@ -40,7 +40,7 @@ export const ItemIdSchema = z
   .regex(/^[a-z0-9_]+$/, "Use small letters, digits and _ only.");
 
 export const ItemCategorySchema = z.enum(ITEM_CATEGORIES);
-export const ItemSourceSchema = z.enum(ITEM_SOURCES);
+const ItemSourceSchema = z.enum(ITEM_SOURCES);
 const ObtainedFromSchema = z.array(ItemSourceSchema).refine(
   (sources) => new Set(sources).size === sources.length,
   "Each source may appear only once.",
@@ -70,12 +70,8 @@ const ItemBaseSchema = z.object({
 
 export const ItemCreateSchema = ItemBaseSchema.extend({
   id: ItemIdSchema,
-  obtainedFrom: z.array(ItemSourceSchema).default([]).refine(
-    (sources) => new Set(sources).size === sources.length,
-    "Each source may appear only once.",
-  ),
+  obtainedFrom: ObtainedFromSchema.default([]),
 }).strict();
-export type ItemSourceInput = z.infer<typeof ItemSourceSchema>;
 export const ItemUpdateSchema = ItemBaseSchema.partial().strict().refine(
   (value) => Object.keys(value).length > 0,
   "Give at least one field to change.",

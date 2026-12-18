@@ -14,6 +14,7 @@ import {
   MANUFACTURING_DURATION_S_MIN,
   MANUFACTURING_QUANTITY_MAX,
   MANUFACTURING_RECIPES_MAX,
+  MAX_MINING_WEIGHTS,
   MINING_WEIGHTS_KEY,
   type EconomyConfigUpdateInput,
   type ExplorationConfigUpdateInput,
@@ -61,6 +62,14 @@ function asWeights(
   // Defaults apply only when no valid config object exists yet.
   return out;
 }
+
+const SOURCE_WEIGHT_CONFIG: Record<
+  ItemSource,
+  { key: string; fallback: Record<string, number> }
+> = {
+  MINING: { key: MINING_WEIGHTS_KEY, fallback: DEFAULT_MINING_WEIGHTS },
+  EXPLORATION: { key: EXPLORATION_WEIGHTS_KEY, fallback: DEFAULT_EXPLORATION_WEIGHTS },
+};
 
 const DEFAULT_RECIPES: ManufacturingRecipeInput[] = MANUFACTURING_DEFAULT_RECIPES.map(
   (recipe) => ({ ...recipe, byproductItemId: recipe.byproductItemId }),
@@ -336,11 +345,7 @@ export class GameConfigService {
         actor,
         input.reason,
         undefined,
-        async (tx) => {
-          if (input.weights !== undefined) {
-            await this.applySystemWeightsToItemsTx(tx, "EXPLORATION", input.weights);
-          }
-        },
+        (tx) => this.applySystemWeightsToItemsTx(tx, "EXPLORATION", input.weights!),
       );
     }
     return this.getExplorationWeights();
@@ -376,13 +381,20 @@ export class GameConfigService {
       const had = before.includes(source);
       const has = after.includes(source);
       if (had === has) continue;
-      const key = source === "MINING" ? MINING_WEIGHTS_KEY : EXPLORATION_WEIGHTS_KEY;
-      const fallback = source === "MINING" ? DEFAULT_MINING_WEIGHTS : DEFAULT_EXPLORATION_WEIGHTS;
+      const { key, fallback } = SOURCE_WEIGHT_CONFIG[source];
       const row = await tx.gameConfig.findUnique({ where: { key } });
-      const current = asWeights(row?.value, fallback);
-      const next: Record<string, number> = { ...current };
+      const next: Record<string, number> = { ...asWeights(row?.value, fallback) };
       if (has) {
-        if (!((next[itemId] ?? 0) > 0)) next[itemId] = DEFAULT_SYSTEM_ITEM_WEIGHT;
+        if (!((next[itemId] ?? 0) > 0)) {
+          const active = Object.values(next).filter((weight) => weight > 0).length;
+          if (active >= MAX_MINING_WEIGHTS) {
+            throw new AppError(
+              "VALIDATION_FAILED",
+              `At most ${MAX_MINING_WEIGHTS} items can be in ${source.toLowerCase()}.`,
+            );
+          }
+          next[itemId] = DEFAULT_SYSTEM_ITEM_WEIGHT;
+        }
       } else {
         delete next[itemId];
       }
