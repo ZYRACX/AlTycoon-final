@@ -14,6 +14,7 @@ import {
   MANUFACTURING_RECIPES_MAX,
   MINING_WEIGHTS_KEY,
   type EconomyConfigUpdateInput,
+  type ExplorationConfigUpdateInput,
   type GameSettingsView,
   type ManufacturingRecipeInput,
   type MiningConfigUpdateInput,
@@ -53,7 +54,9 @@ function asWeights(
   for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
     if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) out[key] = raw;
   }
-  return Object.keys(out).length > 0 ? out : { ...fallback };
+  // An explicitly saved empty/zero list means the system has no configured drops.
+  // Defaults apply only when no valid config object exists yet.
+  return out;
 }
 
 const DEFAULT_RECIPES: ManufacturingRecipeInput[] = MANUFACTURING_DEFAULT_RECIPES.map(
@@ -195,6 +198,10 @@ export class GameConfigService {
     return (await this.load()).weights;
   }
 
+  async getExplorationWeights(): Promise<Record<string, number>> {
+    return (await this.load()).explorationWeights;
+  }
+
   private async write(
     entries: { key: string; value: unknown }[],
     actor: AdminActor,
@@ -306,6 +313,20 @@ export class GameConfigService {
 
   async getManufacturingRecipes(): Promise<ManufacturingRecipeInput[]> {
     return (await this.load()).manufacturing;
+  }
+
+  async updateExplorationConfig(
+    input: ExplorationConfigUpdateInput,
+    actor: AdminActor,
+  ): Promise<Record<string, number>> {
+    if (input.weights !== undefined) {
+      await this.write(
+        [{ key: EXPLORATION_WEIGHTS_KEY, value: input.weights }],
+        actor,
+        input.reason,
+      );
+    }
+    return this.getExplorationWeights();
   }
 
   async updateManufacturingRecipes(

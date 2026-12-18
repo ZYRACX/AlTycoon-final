@@ -421,6 +421,19 @@ export type MiningStatistics = {
   recent: MiningOperationView[];
 };
 
+export type ExplorationConfigView = {
+  cooldownSeconds: number;
+  explorationXp: number;
+  weights: Record<string, number>;
+  items: {
+    id: string;
+    name: string;
+    rarity: ItemRarity;
+    emojiName: string;
+    isActive: boolean;
+  }[];
+};
+
 export type GameSettingsView = {
   startingMoney: number;
   miningCooldownSeconds: number;

@@ -3,10 +3,14 @@ import type { Item } from "@prisma/client";
 import {
   EXPLORATION_COOLDOWN_S,
   EXPLORATION_XP,
+  type ExplorationConfigUpdateInput,
+  type ExplorationConfigView,
   type ExplorationResult,
+  type ItemRarity,
 } from "@tycoon/shared";
 import { AppError } from "../../../common/errors/app-error";
 import { PrismaService } from "../../../prisma/prisma.service";
+import type { AdminActor } from "../game.types";
 import { GameConfigService } from "../config/game-config.service";
 import { CooldownsService } from "../cooldowns/cooldowns.service";
 import { InventoryService } from "../inventory/inventory.service";
@@ -102,5 +106,53 @@ export class ExplorationService {
         cooldownExpiresAt: cooldownExpiresAt.toISOString(),
       };
     });
+  }
+
+  async getConfig(): Promise<ExplorationConfigView> {
+    const items = await this.itemList();
+    const { explorationWeights } = await this.config.load();
+    return {
+      cooldownSeconds: EXPLORATION_COOLDOWN_S,
+      explorationXp: EXPLORATION_XP,
+      weights: explorationWeights,
+      items,
+    };
+  }
+
+  // Every catalog item can be independently added to exploration by its weight.
+  async updateConfig(
+    input: ExplorationConfigUpdateInput,
+    actor: AdminActor,
+  ): Promise<ExplorationConfigView> {
+    if (input.weights) {
+      const items = await this.itemList();
+      const allowed = new Set(items.map((item) => item.id));
+      const weights: Record<string, number> = {};
+      for (const [id, weight] of Object.entries(input.weights)) {
+        if (allowed.has(id) && weight > 0) weights[id] = weight;
+      }
+      if (Object.keys(weights).length === 0) {
+        throw new AppError(
+          "VALIDATION_FAILED",
+          "Give at least one scrap item weight above zero.",
+        );
+      }
+      await this.config.updateExplorationConfig({ ...input, weights }, actor);
+    }
+    return this.getConfig();
+  }
+
+  private async itemList(): Promise<ExplorationConfigView["items"]> {
+    const items = await this.prisma.item.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, rarity: true, emojiName: true, isActive: true },
+    });
+    return items.map((item) => ({
+      id: item.id,
+      name: item.name,
+      rarity: item.rarity as ItemRarity,
+      emojiName: item.emojiName,
+      isActive: item.isActive,
+    }));
   }
 }

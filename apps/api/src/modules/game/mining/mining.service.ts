@@ -1,7 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { Item } from "@prisma/client";
 import {
-  DEFAULT_MINING_WEIGHTS,
   type ItemRarity,
   type ItemView,
   type MiningConfigUpdateInput,
@@ -61,7 +60,7 @@ export class MiningService {
     rng: () => number = Math.random,
   ): Promise<MiningResult> {
     const { settings, weights } = await this.config.load();
-    const usableWeights = Object.keys(weights).length > 0 ? weights : DEFAULT_MINING_WEIGHTS;
+    const usableWeights = weights;
 
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "player" WHERE id = ${playerId}::uuid FOR UPDATE`;
@@ -76,7 +75,6 @@ export class MiningService {
         where: {
           id: { in: Object.keys(usableWeights) },
           isActive: true,
-          category: "RESOURCE",
         },
       });
       if (activeItems.length === 0) {
@@ -162,8 +160,7 @@ export class MiningService {
     return this.config.getMiningConfig(await this.resourceList());
   }
 
-  // Only Resource items with a weight above zero belong to mining. This keeps
-  // resources from other systems out unless an admin adds them here.
+  // Every catalog item can be independently added to mining by its weight.
   async updateConfig(
     input: MiningConfigUpdateInput,
     actor: AdminActor,
@@ -232,7 +229,6 @@ export class MiningService {
 
   private async resourceList(): Promise<MiningConfigView["resources"]> {
     const items = await this.prisma.item.findMany({
-      where: { category: "RESOURCE" },
       orderBy: { name: "asc" },
       select: { id: true, name: true, rarity: true, emojiName: true, isActive: true },
     });

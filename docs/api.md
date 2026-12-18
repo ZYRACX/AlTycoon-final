@@ -517,6 +517,8 @@ Role column. Responses use the shared types in `packages/shared/src/types`.
 | GET | `/admin/mining/config` | any | cooldown, mining XP, weights, resource list |
 | PATCH | `/admin/mining/config` | OWNER, ADMINISTRATOR | `{ cooldownSeconds?, miningXp?, weights?, reason? }` |
 | GET | `/admin/mining/statistics` | any | total operations, distribution, recent operations |
+| GET | `/admin/exploration/config` | any | cooldown, exploration XP, weights, Material item list |
+| PATCH | `/admin/exploration/config` | OWNER, ADMINISTRATOR | `{ weights?, reason? }` |
 | GET | `/admin/manufacturing/config` | any | current `ManufacturingConfigView` with the recipe list |
 | PATCH | `/admin/manufacturing/config` | OWNER, ADMINISTRATOR | `{ recipes: [{ id, inputItemId, outputItemId, inputQuantity, outputQuantity, durationSeconds, byproductItemId, byproductChancePercent, byproductQuantity, isActive }], reason? }` (replaces the recipe list) |
 | DELETE | `/admin/manufacturing/jobs/:playerId` | OWNER, ADMINISTRATOR | cancel a player's running job to recover a job that cannot be collected; writes a `MANUFACTURING_JOB_CANCEL` audit row |

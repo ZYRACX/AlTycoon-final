@@ -215,6 +215,26 @@ export const MiningConfigUpdateSchema = z
     "Give at least one field to change.",
   );
 
+export const ExplorationWeightsSchema = z
+  .record(ItemIdSchema, z.number().min(0).max(1_000_000))
+  .refine((weights) => Object.keys(weights).length > 0, "Give at least one scrap item weight.")
+  .refine(
+    (weights) => Object.keys(weights).length <= MAX_MINING_WEIGHTS,
+    `At most ${MAX_MINING_WEIGHTS} weights.`,
+  )
+  .refine(
+    (weights) => Object.values(weights).some((weight) => weight > 0),
+    "At least one weight must be above zero.",
+  );
+
+export const ExplorationConfigUpdateSchema = z
+  .object({
+    weights: ExplorationWeightsSchema.optional(),
+    reason: z.string().trim().max(ADMIN_REASON_MAX).optional(),
+  })
+  .strict()
+  .refine((value) => value.weights !== undefined, "Give at least one field to change.");
+
 export const ManufacturingRecipeIdSchema = ItemIdSchema.max(MANUFACTURING_RECIPE_ID_MAX);
 
 export const ManufacturingRecipeInputSchema = z
@@ -318,6 +338,7 @@ export type InventoryListQueryInput = z.infer<typeof InventoryListQuerySchema>;
 export type InventoryHistoryQueryInput = z.infer<typeof InventoryHistoryQuerySchema>;
 export type TransactionListQueryInput = z.infer<typeof TransactionListQuerySchema>;
 export type MiningConfigUpdateInput = z.infer<typeof MiningConfigUpdateSchema>;
+export type ExplorationConfigUpdateInput = z.infer<typeof ExplorationConfigUpdateSchema>;
 export type ManufacturingRecipeInput = z.infer<typeof ManufacturingRecipeInputSchema>;
 export type ManufacturingConfigUpdateInput = z.infer<typeof ManufacturingConfigUpdateSchema>;
 export type EconomyConfigUpdateInput = z.infer<typeof EconomyConfigUpdateSchema>;
