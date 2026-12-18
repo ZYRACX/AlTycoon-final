@@ -11,6 +11,7 @@ import type {
   BotStatusReportInput,
   EquipmentPurchaseResult,
   EquipmentView,
+  ExplorationResult,
   InventoryView,
   LeaderboardQueryInput,
   ManufacturingCollectResult,
@@ -23,6 +24,7 @@ import { AppError } from "../../common/errors/app-error";
 import { GameConfigService } from "../game/config/game-config.service";
 import { EconomyService } from "../game/economy/economy.service";
 import { EquipmentService } from "../game/equipment/equipment.service";
+import { ExplorationService } from "../game/exploration/exploration.service";
 import { InventoryService } from "../game/inventory/inventory.service";
 import { ManufacturingService } from "../game/manufacturing/manufacturing.service";
 import { MiningService } from "../game/mining/mining.service";
@@ -36,6 +38,7 @@ export class BotService {
   constructor(
     private readonly players: PlayersService,
     private readonly mining: MiningService,
+    private readonly exploration: ExplorationService,
     private readonly manufacturing: ManufacturingService,
     private readonly inventory: InventoryService,
     private readonly economy: EconomyService,
@@ -67,6 +70,11 @@ export class BotService {
   async mine(discordId: string): Promise<MiningResult> {
     const player = await this.playable(discordId);
     return this.mining.mine(player.id);
+  }
+
+  async explore(discordId: string): Promise<ExplorationResult> {
+    const player = await this.playable(discordId);
+    return this.exploration.explore(player.id);
   }
 
   async manufacturingStatus(discordId: string): Promise<ManufacturingStatusView> {

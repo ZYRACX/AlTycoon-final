@@ -558,6 +558,7 @@ other caller and validate all input with shared zod schemas.
 | POST | `/bot/players/start` | `{ discordId, username?, displayName? }` | find or create the global account; returns `{ profile, created }` |
 | GET | `/bot/players/:discordId` | — | player profile; banned players get `ACCOUNT_BANNED` |
 | POST | `/bot/players/:discordId/mine` | — | one mining operation |
+| POST | `/bot/players/:discordId/explore` | — | one exploration: finds 1 random scrap item, uses the `EXPLORATION` cooldown, returns `ExplorationResult` |
 | GET | `/bot/players/:discordId/manufacturing` | — | `ManufacturingStatusView`: recipe list with item names and the player's job, if one exists |
 | POST | `/bot/players/:discordId/manufacturing/start` | `{ recipeId, quantity? }` | consume the total input and start one job for `quantity` batches; `ManufacturingStatusView` |
 | POST | `/bot/players/:discordId/manufacturing/collect` | — | collect a ready job; `ManufacturingCollectResult` with `output` item/quantity and `byproduct` item/quantity or `null` (byproduct is rolled once per batch; a byproduct that does not fit is skipped) |

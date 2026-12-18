@@ -5,6 +5,7 @@ import { GameConfigService } from "./config/game-config.service";
 import { CooldownsService } from "./cooldowns/cooldowns.service";
 import { EconomyService } from "./economy/economy.service";
 import { EquipmentService } from "./equipment/equipment.service";
+import { ExplorationService } from "./exploration/exploration.service";
 import { InventoryService } from "./inventory/inventory.service";
 import { ItemsService } from "./items/items.service";
 import { LevelingService } from "./leveling/leveling.service";
@@ -30,6 +31,7 @@ import { GameGateway } from "./game.gateway";
     PlayersService,
     MiningService,
     ManufacturingService,
+    ExplorationService,
   ],
   exports: [
     AuditService,
@@ -43,6 +45,7 @@ import { GameGateway } from "./game.gateway";
     PlayersService,
     MiningService,
     ManufacturingService,
+    ExplorationService,
   ],
 })
 export class GameModule {}

@@ -272,6 +272,17 @@ export type MiningResult = {
   totalMined: number;
 };
 
+export type ExplorationResult = {
+  item: ItemView;
+  quantity: number;
+  xpGained: number;
+  xp: number;
+  level: number;
+  leveledUp: boolean;
+  xpToNext: number;
+  cooldownExpiresAt: string;
+};
+
 export type SellLineView = {
   itemId: string;
   name: string;

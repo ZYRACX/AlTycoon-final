@@ -186,11 +186,15 @@ Web (`apps/web/.env`):
 | `DISCORD_SELL_AUTOCOMPLETE_LIMIT` | `25` | most autocomplete choices returned |
 | `DISCORD_STATUS_HEARTBEAT_MS` | `30000` | bot status report and refresh-request interval |
 | `DISCORD_STATUS_STALE_MS` | `90000` | no report for this long = bot shown as disconnected |
-| `DISCORD_COMMANDS` | `start`, `profile`, `mine`, `manufacture`, `inventory`, `sell`, `shop`, `leaderboard`, `status` | slash commands shown on the admin page |
+| `DISCORD_COMMANDS` | `start`, `profile`, `mine`, `explore`, `manufacture`, `inventory`, `sell`, `shop`, `leaderboard`, `status` | slash commands shown on the admin page |
 | `ADMIN_ROLES` | `OWNER`, `ADMINISTRATOR`, `MODERATOR`, `VIEWER` | admin roles |
 | `GAME_SETTING_KEYS` | `starting_money`, `mining_cooldown_seconds`, `mining_xp`, `xp_per_level_base`, `inventory_capacity`, `sell_multiplier`, `shop_enabled` | config keys |
 | `GAME_SETTING_DEFAULTS` | values from `STARTING_MONEY` .. `SELL_MULTIPLIER`, `shopEnabled: true` | fallback settings when a `game_config` row is missing |
 | `MINING_WEIGHTS_KEY` | `mining_weights` | `game_config` key for mining weights |
+| `EXPLORATION_COOLDOWN_S` | `60` | default exploration cooldown |
+| `EXPLORATION_XP` | `10` | XP per exploration |
+| `EXPLORATION_WEIGHTS_KEY` | `exploration_weights` | `game_config` key for exploration weights |
+| `DEFAULT_EXPLORATION_WEIGHTS` | scrap_metal 50, shattered_glass 30, broken_bulb 20 | fallback exploration weights |
 | `DEFAULT_MINING_WEIGHTS` | stone 35, coal 25, copper_ore 15, iron_ore 10, cobalt_ore 5, gold_ore 7, diamond 3 | fallback reward weights in `packages/shared` |
 | `MANUFACTURING_CONFIG_KEY` | `manufacturing_config` | `game_config` key for manufacturing |
 | `MANUFACTURING_DEFAULT_RECIPES` | `pure_iron` (60 s, 25% coal), `pure_copper` (90 s, 20% coal), `pure_gold` (120 s, 10% coal) | default manufacturing recipes |
@@ -214,7 +218,7 @@ Web (`apps/web/.env`):
 | `ITEM_RARITIES` | `COMMON`, `UNCOMMON`, `RARE`, `VERY_RARE`, `LEGENDARY` | item rarities |
 | `TRANSACTION_TYPES` | `REGISTRATION`, `SELL`, `PURCHASE`, `ADMIN_ADJUSTMENT` | transaction types |
 | `AUDIT_ACTIONS` | `BALANCE_ADJUSTMENT`, `ITEM_GRANT`, `ITEM_REMOVE`, `ITEM_CREATE`, `ITEM_UPDATE`, `ITEM_DISABLE`, `PLAYER_RESTRICT`, `PLAYER_UNRESTRICT`, `PLAYER_UPDATE`, `EQUIPMENT_CREATE`, `EQUIPMENT_UPDATE`, `EQUIPMENT_DISABLE`, `CONFIG_UPDATE`, `ADMIN_ACCOUNT_CHANGE`, `MANUFACTURING_JOB_CANCEL` | audit log actions |
-| `ITEM_EMOJIS` | mapping from `stone`, `coal`, `copper_ore`, `cobalt_ore`, `iron_ore`, `gold_ore`, `diamond`, `iron_bar`, `copper_bar`, `gold_bar` to emoji names | game item to emoji name |
+| `ITEM_EMOJIS` | mapping from `stone`, `coal`, `copper_ore`, `cobalt_ore`, `iron_ore`, `gold_ore`, `diamond`, `iron_bar`, `copper_bar`, `gold_bar`, `scrap_metal`, `shattered_glass`, `broken_bulb` to emoji names | game item to emoji name |
 | `EQUIPMENT_EMOJIS` | mapping from the five pickaxe ids to emoji names | equipment to emoji name |
 | `FALLBACK_EMOJIS` | Unicode fallback for every name in `ITEM_EMOJIS` and `EQUIPMENT_EMOJIS` | plain emoji when a custom emoji is missing |
 

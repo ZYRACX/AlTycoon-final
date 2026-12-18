@@ -57,6 +57,14 @@ export class BotController {
     return this.bot.mine(discordId);
   }
 
+  @Post("players/:discordId/explore")
+  @HttpCode(200)
+  async explore(
+    @Param("discordId", new ZodValidationPipe(DiscordIdSchema)) discordId: string,
+  ) {
+    return this.bot.explore(discordId);
+  }
+
   @Get("players/:discordId/manufacturing")
   async manufacturing(
     @Param("discordId", new ZodValidationPipe(DiscordIdSchema)) discordId: string,

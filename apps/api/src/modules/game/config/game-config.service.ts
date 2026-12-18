@@ -1,7 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import type { GameConfig } from "@prisma/client";
 import {
+  DEFAULT_EXPLORATION_WEIGHTS,
   DEFAULT_MINING_WEIGHTS,
+  EXPLORATION_WEIGHTS_KEY,
   GAME_SETTING_DEFAULTS,
   GAME_SETTING_KEYS,
   MANUFACTURING_CONFIG_KEY,
@@ -28,6 +30,7 @@ const CACHE_TTL_MS = 30_000;
 type ConfigSet = {
   settings: GameSettingsView;
   weights: Record<string, number>;
+  explorationWeights: Record<string, number>;
   manufacturing: ManufacturingRecipeInput[];
 };
 
@@ -39,15 +42,18 @@ function asBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
 }
 
-function asWeights(value: unknown): Record<string, number> {
+function asWeights(
+  value: unknown,
+  fallback: Record<string, number> = DEFAULT_MINING_WEIGHTS,
+): Record<string, number> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return { ...DEFAULT_MINING_WEIGHTS };
+    return { ...fallback };
   }
   const out: Record<string, number> = {};
   for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
     if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) out[key] = raw;
   }
-  return Object.keys(out).length > 0 ? out : { ...DEFAULT_MINING_WEIGHTS };
+  return Object.keys(out).length > 0 ? out : { ...fallback };
 }
 
 const DEFAULT_RECIPES: ManufacturingRecipeInput[] = MANUFACTURING_DEFAULT_RECIPES.map(
@@ -131,7 +137,12 @@ export class GameConfigService {
     const rows = await this.prisma.gameConfig.findMany({
       where: {
         key: {
-          in: [...Object.values(GAME_SETTING_KEYS), MINING_WEIGHTS_KEY, MANUFACTURING_CONFIG_KEY],
+          in: [
+            ...Object.values(GAME_SETTING_KEYS),
+            MINING_WEIGHTS_KEY,
+            EXPLORATION_WEIGHTS_KEY,
+            MANUFACTURING_CONFIG_KEY,
+          ],
         },
       },
     });
@@ -165,9 +176,13 @@ export class GameConfigService {
       ),
     };
     const weights = asWeights(byKey.get(MINING_WEIGHTS_KEY));
+    const explorationWeights = asWeights(
+      byKey.get(EXPLORATION_WEIGHTS_KEY),
+      DEFAULT_EXPLORATION_WEIGHTS,
+    );
     const manufacturing = asRecipeList(byKey.get(MANUFACTURING_CONFIG_KEY));
 
-    const value: ConfigSet = { settings, weights, manufacturing };
+    const value: ConfigSet = { settings, weights, explorationWeights, manufacturing };
     this.cache = { at: Date.now(), value };
     return value;
   }

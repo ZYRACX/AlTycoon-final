@@ -138,6 +138,16 @@ export const GAME_SETTING_KEYS = {
 
 export const MINING_WEIGHTS_KEY = "mining_weights";
 
+// Exploration: one weighted roll for a scrap item, with its own cooldown.
+export const EXPLORATION_COOLDOWN_S = 60;
+export const EXPLORATION_XP = 10;
+export const EXPLORATION_WEIGHTS_KEY = "exploration_weights";
+export const DEFAULT_EXPLORATION_WEIGHTS: Record<string, number> = {
+  scrap_metal: 50,
+  shattered_glass: 30,
+  broken_bulb: 20,
+};
+
 // Manufacturing: a list of recipes. Each recipe turns one input item into one
 // output item after a set time, with a chance of a byproduct.
 export const MANUFACTURING_CONFIG_KEY = "manufacturing_config";
@@ -218,6 +228,9 @@ export const ITEM_EMOJIS: Record<string, string> = {
   iron_bar: "iron_bar",
   copper_bar: "copper_bar",
   gold_bar: "gold_bar",
+  scrap_metal: "scrap_metal",
+  shattered_glass: "shattered_glass",
+  broken_bulb: "broken_bulb",
 };
 
 export const EQUIPMENT_EMOJIS: Record<string, string> = {
@@ -239,6 +252,9 @@ export const FALLBACK_EMOJIS: Record<string, string> = {
   iron_bar: "🔗",
   copper_bar: "🟫",
   gold_bar: "🪙",
+  scrap_metal: "🔧",
+  shattered_glass: "🪟",
+  broken_bulb: "💡",
   wooden_pickaxe: "⛏️",
   stone_pickaxe: "⛏️",
   iron_pickaxe: "⛏️",
@@ -258,6 +274,7 @@ export const DISCORD_COMMANDS = [
   { name: "start", description: "Create your AlTycoon account" },
   { name: "profile", description: "Show your balance, level and pickaxe" },
   { name: "mine", description: "Mine one resource" },
+  { name: "explore", description: "Explore for scrap materials" },
   { name: "manufacture", description: "Turn ore into pure metal" },
   { name: "inventory", description: "Show your inventory" },
   { name: "sell", description: "Sell one item or everything that can be sold" },
