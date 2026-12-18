@@ -226,6 +226,16 @@ export type InventoryView = {
   capacity: number;
 };
 
+export type InventoryUpgradeResult = {
+  capacity: number;
+  previousCapacity: number;
+  moneySpent: number;
+  itemId: string | null;
+  itemName: string | null;
+  itemQuantity: number;
+  nextUpgrade: { capacityIncrease: number; moneyCost: number; itemId: string; itemName: string; itemQuantity: number } | null;
+};
+
 export type TransactionView = {
   id: string;
   playerId: string;
@@ -250,6 +260,10 @@ export type PlayerDetail = {
   equipment: PlayerEquipmentView[];
   transactions: TransactionView[];
   recentMining: MiningOperationView[];
+  activity: {
+    total: number;
+    summary: PlayerActivitySummary;
+  };
 };
 
 export type MiningOperationView = {
@@ -261,6 +275,31 @@ export type MiningOperationView = {
   quantity: number;
   xp: number;
   createdAt: string;
+};
+
+export type PlayerActivityItemView = {
+  itemId: string;
+  itemName: string;
+  emojiName: string;
+  quantity: number;
+};
+
+export type PlayerActivityView = {
+  id: string;
+  action: "MINING" | "EXPLORATION";
+  items: PlayerActivityItemView[];
+  xp: number;
+  createdAt: string;
+};
+
+export type PlayerActivityQuery = { action?: "MINING" | "EXPLORATION"; page: number; pageSize: number };
+
+export type PlayerActivitySummary = {
+  miningActions: number;
+  explorationActions: number;
+  itemsCollected: number;
+  xpEarned: number;
+  byItem: Array<{ itemId: string; itemName: string; emojiName: string; quantity: number; actions: number }>;
 };
 
 export type MiningResult = {

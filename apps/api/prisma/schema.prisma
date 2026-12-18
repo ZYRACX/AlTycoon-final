@@ -68,6 +68,11 @@ enum CooldownAction {
   EXPLORATION
 }
 
+enum PlayerActivityAction {
+  MINING
+  EXPLORATION
+}
+
 enum ModerationAction {
   BAN
   UNBAN
@@ -172,6 +177,8 @@ model Player {
   xp                 Int                @default(0)
   level              Int                @default(1)
   currentEquipmentId String?            @map("current_equipment_id") @db.VarChar(64)
+  inventoryCapacityBonus Int             @default(0) @map("inventory_capacity_bonus")
+  inventoryUpgradeLevel  Int             @default(0) @map("inventory_upgrade_level")
   bannedAt           DateTime?          @map("banned_at") @db.Timestamptz
   banReason          String?            @map("ban_reason")
   lastActiveAt       DateTime?          @map("last_active_at") @db.Timestamptz
@@ -184,6 +191,7 @@ model Player {
   stats              PlayerStats?
   cooldowns          Cooldown[]
   miningOperations   MiningOperation[]
+  activityLogs       PlayerActivityLog[]
   manufacturingJob   ManufacturingJob?
 
   @@index([level])
@@ -384,4 +392,21 @@ model MiningOperation {
   @@index([createdAt])
   @@index([itemId])
   @@map("mining_operation")
+}
+
+// One durable row per successful mining or exploration action. Item details
+// are snapshotted so history remains useful if the catalog is later edited.
+model PlayerActivityLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  playerId  String   @map("player_id") @db.Uuid
+  action    PlayerActivityAction
+  items     Json
+  xp        Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([playerId, createdAt])
+  @@index([action, createdAt])
+  @@map("player_activity_log")
 }

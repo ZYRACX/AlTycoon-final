@@ -477,6 +477,7 @@ Role column. Responses use the shared types in `packages/shared/src/types`.
 | --- | --- | --- | --- |
 | GET | `/admin/players` | any | `query`, `level`, `registeredFrom`, `registeredTo`, `sortBy` (`balance`,`xp`,`level`,`createdAt`,`lastActiveAt`), `sortDir`, `page`, `pageSize` |
 | GET | `/admin/players/:id` | any | profile, inventory, equipment, last 25 transactions, last 10 mining ops |
+| GET | `/admin/players/:id/activity` | any | paginated successful mining/exploration timeline; optional `action` (`MINING` or `EXPLORATION`), `page`, `pageSize` |
 | PATCH | `/admin/players/:id` | OWNER, ADMINISTRATOR, MODERATOR | `{ username?, displayName?, banned?, reason? }`; MODERATOR may change only `banned`/`reason`; a restriction needs a reason |
 | GET | `/admin/players/:id/inventory` | any | `InventoryView` |
 | GET | `/admin/players/:id/transactions` | any | paginated `TransactionView` |
@@ -565,6 +566,7 @@ other caller and validate all input with shared zod schemas.
 | POST | `/bot/players/:discordId/manufacturing/start` | `{ recipeId, quantity? }` | consume the total input and start one job for `quantity` batches; `ManufacturingStatusView` |
 | POST | `/bot/players/:discordId/manufacturing/collect` | — | collect a ready job; `ManufacturingCollectResult` with `output` item/quantity and `byproduct` item/quantity or `null` (byproduct is rolled once per batch; a byproduct that does not fit is skipped) |
 | GET | `/bot/players/:discordId/inventory` | — | inventory and capacity |
+| POST | `/bot/players/:discordId/inventory/upgrade` | — | buy the next capacity upgrade; atomically consumes its money and materials and returns new capacity and next upgrade costs |
 | POST | `/bot/players/:discordId/sell` | `{ itemId?, quantity? }` | sell one item stack, or all items when `itemId` is omitted |
 | GET | `/bot/shop` | — | `{ enabled, equipment }` |
 | POST | `/bot/players/:discordId/shop/buy` | `{ equipmentId }` | buy and equip a pickaxe |

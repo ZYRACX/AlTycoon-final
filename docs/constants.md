@@ -176,6 +176,7 @@ Web (`apps/web/.env`):
 | `MINING_XP` | `10` | default XP per mining roll; one operation has 10 rolls |
 | `XP_PER_LEVEL_BASE` | `100` | required XP = base × current level |
 | `INVENTORY_CAPACITY` | `100` | default total units |
+| `INVENTORY_CAPACITY_UPGRADES` | `+50 for $500 + 25 Scrap Metal; +50 for $1,500 + 25 Iron Ore; +100 for $5,000 + 20 Copper Bars` | three personal inventory capacity upgrades |
 | `SELL_MULTIPLIER` | `1` | default item selling multiplier |
 | `DEFAULT_EQUIPMENT_ID` | `wooden_pickaxe` | starter pickaxe |
 | `LEADERBOARD_SIZE` | `10` | rows on the Discord leaderboard |

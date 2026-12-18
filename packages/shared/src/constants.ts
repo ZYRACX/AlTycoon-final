@@ -79,6 +79,11 @@ export const MINING_COOLDOWN_S = 30;
 export const MINING_XP = 10;
 export const XP_PER_LEVEL_BASE = 100;
 export const INVENTORY_CAPACITY = 100;
+export const INVENTORY_CAPACITY_UPGRADES = [
+  { capacityIncrease: 50, moneyCost: 500, itemId: "scrap_metal", itemName: "Scrap Metal", itemQuantity: 25 },
+  { capacityIncrease: 50, moneyCost: 1_500, itemId: "iron_ore", itemName: "Iron Ore", itemQuantity: 25 },
+  { capacityIncrease: 100, moneyCost: 5_000, itemId: "copper_bar", itemName: "Copper Bar", itemQuantity: 20 },
+] as const;
 export const SELL_MULTIPLIER = 1;
 export const DEFAULT_EQUIPMENT_ID = "wooden_pickaxe";
 export const MAX_ITEM_QUANTITY = 1_000_000;

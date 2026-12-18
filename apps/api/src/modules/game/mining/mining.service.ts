@@ -134,11 +134,11 @@ export class MiningService {
         where: { playerId },
         create: {
           playerId,
-          totalMined: 10,
+          totalMined: 1,
           totalItemsCollected: quantity,
         },
         update: {
-          totalMined: { increment: 10 },
+          totalMined: { increment: 1 },
           totalItemsCollected: { increment: quantity },
         },
       });
@@ -148,6 +148,21 @@ export class MiningService {
           data: { playerId, itemId: item.id, quantity: itemQuantity, xp: settings.miningXp * 10, createdAt: now },
         });
       }
+
+      await tx.playerActivityLog.create({
+        data: {
+          playerId,
+          action: "MINING",
+          xp: xpGained,
+          createdAt: now,
+          items: [...mined.values()].map(({ item, quantity: itemQuantity }) => ({
+            itemId: item.id,
+            itemName: item.name,
+            emojiName: item.emojiName,
+            quantity: itemQuantity,
+          })),
+        },
+      });
 
       return {
         items: [...mined.values()].map(({ item, quantity: itemQuantity }) => ({ item: itemView(item), quantity: itemQuantity })),

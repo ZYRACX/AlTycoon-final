@@ -96,6 +96,14 @@ export class BotController {
     return this.bot.getInventory(discordId);
   }
 
+  @Post("players/:discordId/inventory/upgrade")
+  @HttpCode(200)
+  async upgradeInventory(
+    @Param("discordId", new ZodValidationPipe(DiscordIdSchema)) discordId: string,
+  ) {
+    return this.bot.upgradeInventory(discordId);
+  }
+
   @Post("players/:discordId/sell")
   @HttpCode(200)
   async sell(

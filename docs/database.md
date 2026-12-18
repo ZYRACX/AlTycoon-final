@@ -55,6 +55,8 @@ emoji mapping use names like `iron_ore`, not generated UUIDs.
 | xp | int | default 0 |
 | level | int | default 1 |
 | current_equipment_id | varchar(64) null | fk equipment, `on delete set null` |
+| inventory_capacity_bonus | int | default 0; personal capacity added to configured base |
+| inventory_upgrade_level | int | default 0; number of purchased capacity upgrades |
 | banned_at | timestamptz null | restriction flag |
 | ban_reason | text null | |
 | last_active_at | timestamptz null | activity window for dashboard |
@@ -129,6 +131,16 @@ to user, so history survives account deletion. Indexes: `created_at`,
 
 `id uuid pk`, `player_id fk cascade`, `item_id fk restrict`, `quantity int`,
 `xp int`. Indexes: `(player_id, created_at)`, `created_at`, `item_id`.
+
+### player_activity_log (migration `player_activity_log`)
+
+One append-only row per successful mining or exploration action. Stores
+`id uuid pk`, `player_id uuid fk cascade`, `action varchar(16)` (`MINING` or
+`PlayerActivityAction` enum (`MINING`, `EXPLORATION`), `items jsonb` (snapshotted item ID/name/emoji and quantity), and
+`xp int`. Indexes: `(player_id, created_at)`, `(action, created_at)`. This
+provides a durable timeline and per-item totals independent of inventory changes.
+Existing history before this migration remains in mining_operation; new activity
+is logged after the migration is applied.
 
 ### manufacturing_job (migrations `manufacturing_system`, `manufacturing_recipes`)
 

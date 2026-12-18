@@ -25,8 +25,10 @@ makes 10 weighted rolls. Each roll picks one active catalog item whose
 `obtainedFrom` includes `MINING`, by weight, and adds the equipment-multiplier
 yield to inventory. Item category does not limit which system can include it.
 An item can belong to both mining and exploration. The operation awards `miningXp × 10`
-XP, adds 10 to `totalMined`, adds the total yield to `totalItemsCollected`, and
-records one `MiningOperation` per mined item.
+XP, adds 1 to `totalMined` (one successful `/mine` command), adds the total yield to `totalItemsCollected`, and
+records one `MiningOperation` per mined item. Each successful action also
+creates one durable activity log entry with its timestamp, item quantities,
+and XP for the player's complete mining and exploration history.
 
 | Item ID | Name | Rarity | Default weight | Sell price |
 | --- | --- | --- | ---: | ---: |
@@ -154,6 +156,8 @@ decides every reward and chance.
 
 - Items are stackable resources with a per-item `maxStack` (default 9999).
 - Total inventory capacity is configurable (default 100 total units).
+- Players can use `/upgrade` or `!upgrade` to buy up to three personal capacity upgrades. Each upgrade's money and item costs are removed atomically and the added capacity applies to mining, exploration, manufacturing and inventory grants.
+- Default upgrades: +50 slots for $500 and 25 Scrap Metal; +50 for $1,500 and 25 Iron Ore; +100 for $5,000 and 20 Copper Bars. Players can view their current capacity with `/inventory` or `!inventory`.
 - Grants above capacity or above the stack limit answer `INVENTORY_FULL`.
 - Removing more than owned answers `INSUFFICIENT_ITEMS`.
 - Empty stacks are deleted.
@@ -201,6 +205,7 @@ editable through admin endpoints.
 | `/explore` | Search for one random scrap item with cooldown |
 | `/manufacture [recipe] [quantity]` | List recipes, start a recipe job, or collect a ready job |
 | `/inventory` | Inventory list and capacity |
+| `/upgrade` | Buy the next inventory capacity upgrade with money and materials |
 | `/sell [item] [amount]` | Sell one item, one stack or everything eligible |
 | `/shop` | Show pickaxes and open a select menu to buy or equip |
 | `/leaderboard [sort]` | Top players by money, XP or level |

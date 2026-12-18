@@ -128,6 +128,12 @@ export const PlayerListQuerySchema = z
   })
   .strict();
 
+export const PlayerActivityQuerySchema = z.object({
+  action: z.enum(["MINING", "EXPLORATION"]).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(PAGE_SIZE_MAX).default(25),
+}).strict();
+
 export const PlayerUpdateSchema = z
   .object({
     username: z.string().trim().min(1).max(64).optional(),
@@ -331,6 +337,7 @@ export type EquipmentUpdateInput = z.infer<typeof EquipmentUpdateSchema>;
 export type PageQueryInput = z.infer<typeof PageQuerySchema>;
 export type ItemListQueryInput = z.infer<typeof ItemListQuerySchema>;
 export type PlayerListQueryInput = z.infer<typeof PlayerListQuerySchema>;
+export type PlayerActivityQueryInput = z.infer<typeof PlayerActivityQuerySchema>;
 export type PlayerUpdateInput = z.infer<typeof PlayerUpdateSchema>;
 export type BalanceAdjustmentInput = z.infer<typeof BalanceAdjustmentSchema>;
 export type PlayerItemChangeInput = z.infer<typeof PlayerItemChangeSchema>;

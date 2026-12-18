@@ -456,6 +456,15 @@ async function main(): Promise<void> {
       return;
     }
 
+    if (name === "upgrade") {
+      const result = await api.upgradeInventory(identity.discordId);
+      const next = result.nextUpgrade
+        ? ` Next upgrade: +${result.nextUpgrade.capacityIncrease} slots for $${result.nextUpgrade.moneyCost} and ${result.nextUpgrade.itemQuantity}x ${result.nextUpgrade.itemName}.`
+        : " You have reached the maximum inventory capacity.";
+      await interaction.reply({ embeds: [{ title: "Inventory upgraded", description: `Capacity increased from **${result.previousCapacity}** to **${result.capacity}**. Paid **$${result.moneySpent}** and ${result.itemQuantity}x ${result.itemId ? emoji.format(result.itemId) : ""} **${result.itemName ?? "material"}**.${next}`, color: 0x2dd4bf }] });
+      return;
+    }
+
     if (name === "sell") {
       const itemId = interaction.options.getString("item") ?? undefined;
       const amount = interaction.options.getInteger("amount") ?? undefined;
@@ -632,6 +641,10 @@ async function main(): Promise<void> {
       const inv = await api.getInventory(identity.discordId);
       const lines = inv.entries.length === 0 ? "Your inventory is empty. Use `!mine` to find resources." : inv.entries.map((entry) => `${emoji.format(entry.emojiName)} **${entry.name}** — ${entry.quantity} (sells for $${entry.sellPrice} each)`).join("\n");
       await reply(`${lines}\n\nCapacity: **${inv.totalQuantity}/${inv.capacity}**`);
+    } else if (name === "upgrade") {
+      const result = await api.upgradeInventory(identity.discordId);
+      const next = result.nextUpgrade ? ` Next upgrade: +${result.nextUpgrade.capacityIncrease} slots for $${result.nextUpgrade.moneyCost} and ${result.nextUpgrade.itemQuantity}x ${result.nextUpgrade.itemName}.` : " You have reached the maximum inventory capacity.";
+      await reply(`**Inventory upgraded** Capacity increased from **${result.previousCapacity}** to **${result.capacity}**. Paid **$${result.moneySpent}** and ${result.itemQuantity}x ${result.itemName ?? "material"}.${next}`);
     } else if (name === "sell") {
       const [itemArg, amountArg] = command.args;
       if (amountArg && (!/^\d+$/.test(amountArg) || Number(amountArg) < 1)) {

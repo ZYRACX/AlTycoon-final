@@ -102,6 +102,16 @@ export class ExplorationService {
         update: { totalItemsCollected: { increment: quantity } },
       });
 
+      await tx.playerActivityLog.create({
+        data: {
+          playerId,
+          action: "EXPLORATION",
+          xp: xpGained,
+          createdAt: now,
+          items: [{ itemId: item.id, itemName: item.name, emojiName: item.emojiName, quantity }],
+        },
+      });
+
       return {
         item: itemView(item),
         quantity,

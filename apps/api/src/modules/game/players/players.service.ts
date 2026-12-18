@@ -7,6 +7,8 @@ import {
   type LeaderboardQueryInput,
   type Paginated,
   type PlayerDetail,
+  type PlayerActivityView,
+  type PlayerActivityQueryInput,
   type PlayerListQueryInput,
   type PlayerProfile,
   type PlayerSummary,
@@ -223,7 +225,7 @@ export class PlayersService {
     });
     if (!row) throw new AppError("NOT_FOUND", "There is no player with this id.");
 
-    const [profile, inventory, equipment, transactions, mining] = await Promise.all([
+    const [profile, inventory, equipment, transactions, mining, activitySource] = await Promise.all([
       this.toProfile(row),
       this.inventory.getInventory(playerId),
       this.equipment.ownedBy(playerId),
@@ -239,14 +241,53 @@ export class PlayersService {
         orderBy: { createdAt: "desc" },
         take: 10,
       }),
+      this.prisma.playerActivityLog.findMany({ where: { playerId }, select: { action: true, xp: true, items: true } }),
     ]);
 
+    const byItem = new Map<string, { itemId: string; itemName: string; emojiName: string; quantity: number; actions: number }>();
+    let miningActions = 0;
+    let explorationActions = 0;
+    let itemsCollected = 0;
+    let xpEarned = 0;
+    for (const entry of activitySource) {
+      if (entry.action === "MINING") miningActions += 1;
+      if (entry.action === "EXPLORATION") explorationActions += 1;
+      xpEarned += entry.xp;
+      if (Array.isArray(entry.items)) {
+        for (const value of entry.items) {
+          if (typeof value !== "object" || value === null) continue;
+          const item = value as { itemId?: unknown; itemName?: unknown; emojiName?: unknown; quantity?: unknown };
+          if (typeof item.itemId !== "string" || typeof item.quantity !== "number") continue;
+          const current = byItem.get(item.itemId);
+          const itemName = typeof item.itemName === "string" ? item.itemName : item.itemId;
+          const emojiName = typeof item.emojiName === "string" ? item.emojiName : item.itemId;
+          byItem.set(item.itemId, { itemId: item.itemId, itemName, emojiName, quantity: (current?.quantity ?? 0) + item.quantity, actions: (current?.actions ?? 0) + 1 });
+          itemsCollected += item.quantity;
+        }
+      }
+    }
     return {
       player: profile,
       inventory,
       equipment,
       transactions: transactions.map(transactionView),
       recentMining: mining.map(miningOperationView),
+      activity: {
+        total: activitySource.length,
+        summary: { miningActions, explorationActions, itemsCollected, xpEarned, byItem: [...byItem.values()].sort((a, b) => b.quantity - a.quantity) },
+      },
+    };
+  }
+
+  async adminActivity(playerId: string, query: PlayerActivityQueryInput) {
+    const where = { playerId, ...(query.action ? { action: query.action } : {}) };
+    const [rows, total] = await Promise.all([
+      this.prisma.playerActivityLog.findMany({ where, orderBy: { createdAt: "desc" }, skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
+      this.prisma.playerActivityLog.count({ where }),
+    ]);
+    return {
+      items: rows.map((entry) => ({ id: entry.id, action: entry.action as "MINING" | "EXPLORATION", items: Array.isArray(entry.items) ? entry.items as PlayerActivityView["items"] : [], xp: entry.xp, createdAt: entry.createdAt.toISOString() })),
+      total, page: query.page, pageSize: query.pageSize, totalPages: Math.max(1, Math.ceil(total / query.pageSize)),
     };
   }
 
