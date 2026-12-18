@@ -73,12 +73,19 @@ export class MiningService {
 
       const activeItems = await tx.item.findMany({
         where: {
-          id: { in: Object.keys(usableWeights) },
+          id: {
+            in: Object.entries(usableWeights)
+              .filter(([, weight]) => weight > 0)
+              .map(([id]) => id),
+          },
           isActive: true,
+          obtainedFrom: { has: "MINING" },
         },
       });
       const activeMap = new Map<string, Item>(activeItems.map((item) => [item.id, item]));
-      const entries = Object.entries(usableWeights).filter(([id]) => activeMap.has(id));
+      const entries = Object.entries(usableWeights).filter(
+        ([id, weight]) => weight > 0 && activeMap.has(id),
+      );
       if (entries.length === 0) {
         throw new AppError("ACTION_NOT_ALLOWED", "No active item is configured for mining.");
       }
@@ -224,7 +231,14 @@ export class MiningService {
   private async itemList(): Promise<MiningConfigView["items"]> {
     const items = await this.prisma.item.findMany({
       orderBy: { name: "asc" },
-      select: { id: true, name: true, rarity: true, emojiName: true, isActive: true },
+      select: {
+        id: true,
+        name: true,
+        rarity: true,
+        emojiName: true,
+        isActive: true,
+        obtainedFrom: true,
+      },
     });
     return items.map((item) => ({
       id: item.id,
@@ -232,6 +246,7 @@ export class MiningService {
       rarity: item.rarity as ItemRarity,
       emojiName: item.emojiName,
       isActive: item.isActive,
+      obtainedFrom: item.obtainedFrom,
     }));
   }
 }

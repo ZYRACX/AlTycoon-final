@@ -4,6 +4,7 @@ import type {
   AUDIT_ACTIONS,
   ITEM_CATEGORIES,
   ITEM_RARITIES,
+  ITEM_SOURCES,
   TRANSACTION_TYPES,
 } from "../constants";
 
@@ -125,6 +126,7 @@ export type AdminActorView = {
   role: AdminRole;
 };
 export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
+export type ItemSource = (typeof ITEM_SOURCES)[number];
 export type ItemRarity = (typeof ITEM_RARITIES)[number];
 export type TransactionType = (typeof TRANSACTION_TYPES)[number];
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -149,6 +151,7 @@ export type ItemView = {
   stackable: boolean;
   maxStack: number;
   isActive: boolean;
+  obtainedFrom: ItemSource[];
 };
 
 export type EquipmentView = {
@@ -394,17 +397,20 @@ export type ManufacturingCollectResult = {
   collectedAt: string;
 };
 
+export type SystemConfigItem = {
+  id: string;
+  name: string;
+  rarity: ItemRarity;
+  emojiName: string;
+  isActive: boolean;
+  obtainedFrom: ItemSource[];
+};
+
 export type MiningConfigView = {
   cooldownSeconds: number;
   miningXp: number;
   weights: Record<string, number>;
-  items: {
-    id: string;
-    name: string;
-    rarity: ItemRarity;
-    emojiName: string;
-    isActive: boolean;
-  }[];
+  items: SystemConfigItem[];
 };
 
 export type MiningStatistics = {
@@ -425,13 +431,7 @@ export type ExplorationConfigView = {
   cooldownSeconds: number;
   explorationXp: number;
   weights: Record<string, number>;
-  items: {
-    id: string;
-    name: string;
-    rarity: ItemRarity;
-    emojiName: string;
-    isActive: boolean;
-  }[];
+  items: SystemConfigItem[];
 };
 
 export type GameSettingsView = {

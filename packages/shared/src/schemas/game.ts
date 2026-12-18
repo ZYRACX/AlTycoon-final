@@ -9,6 +9,7 @@ import {
   INVENTORY_CAPACITY,
   ITEM_CATEGORIES,
   ITEM_DESCRIPTION_MAX,
+  ITEM_SOURCES,
   ITEM_EMOJI_NAME_MAX,
   ITEM_ID_MAX,
   ITEM_ID_MIN,
@@ -39,6 +40,11 @@ export const ItemIdSchema = z
   .regex(/^[a-z0-9_]+$/, "Use small letters, digits and _ only.");
 
 export const ItemCategorySchema = z.enum(ITEM_CATEGORIES);
+export const ItemSourceSchema = z.enum(ITEM_SOURCES);
+const ObtainedFromSchema = z.array(ItemSourceSchema).refine(
+  (sources) => new Set(sources).size === sources.length,
+  "Each source may appear only once.",
+);
 export const ItemRaritySchema = z.enum(ITEM_RARITIES);
 export const TransactionTypeSchema = z.enum(TRANSACTION_TYPES);
 export const AuditActionSchema = z.enum(AUDIT_ACTIONS);
@@ -59,9 +65,17 @@ const ItemBaseSchema = z.object({
   stackable: z.boolean().default(true),
   maxStack: z.number().int().min(1).max(ITEM_MAX_STACK_MAX).default(9999),
   isActive: z.boolean().default(true),
+  obtainedFrom: ObtainedFromSchema,
 });
 
-export const ItemCreateSchema = ItemBaseSchema.extend({ id: ItemIdSchema }).strict();
+export const ItemCreateSchema = ItemBaseSchema.extend({
+  id: ItemIdSchema,
+  obtainedFrom: z.array(ItemSourceSchema).default([]).refine(
+    (sources) => new Set(sources).size === sources.length,
+    "Each source may appear only once.",
+  ),
+}).strict();
+export type ItemSourceInput = z.infer<typeof ItemSourceSchema>;
 export const ItemUpdateSchema = ItemBaseSchema.partial().strict().refine(
   (value) => Object.keys(value).length > 0,
   "Give at least one field to change.",

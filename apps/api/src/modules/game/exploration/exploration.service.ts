@@ -45,12 +45,19 @@ export class ExplorationService {
 
       const activeItems = await tx.item.findMany({
         where: {
-          id: { in: Object.keys(explorationWeights) },
+          id: {
+            in: Object.entries(explorationWeights)
+              .filter(([, weight]) => weight > 0)
+              .map(([id]) => id),
+          },
           isActive: true,
+          obtainedFrom: { has: "EXPLORATION" },
         },
       });
       const activeMap = new Map<string, Item>(activeItems.map((item) => [item.id, item]));
-      const entries = Object.entries(explorationWeights).filter(([id]) => activeMap.has(id));
+      const entries = Object.entries(explorationWeights).filter(
+        ([id, weight]) => weight > 0 && activeMap.has(id),
+      );
       if (entries.length === 0) {
         throw new AppError("ACTION_NOT_ALLOWED", "No active item is configured for exploration.");
       }
@@ -139,7 +146,14 @@ export class ExplorationService {
   private async itemList(): Promise<ExplorationConfigView["items"]> {
     const items = await this.prisma.item.findMany({
       orderBy: { name: "asc" },
-      select: { id: true, name: true, rarity: true, emojiName: true, isActive: true },
+      select: {
+        id: true,
+        name: true,
+        rarity: true,
+        emojiName: true,
+        isActive: true,
+        obtainedFrom: true,
+      },
     });
     return items.map((item) => ({
       id: item.id,
@@ -147,6 +161,7 @@ export class ExplorationService {
       rarity: item.rarity as ItemRarity,
       emojiName: item.emojiName,
       isActive: item.isActive,
+      obtainedFrom: item.obtainedFrom,
     }));
   }
 }

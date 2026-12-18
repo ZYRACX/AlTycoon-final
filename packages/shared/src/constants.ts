@@ -101,6 +101,8 @@ export const ANALYTICS_DAYS = 14;
 export const MAX_MINING_WEIGHTS = 100;
 
 export const ITEM_CATEGORIES = ["RESOURCE", "MATERIAL", "TOOL", "MISC"] as const;
+// The systems that can give an item to a player. An item can belong to both.
+export const ITEM_SOURCES = ["MINING", "EXPLORATION"] as const;
 export const ITEM_RARITIES = ["COMMON", "UNCOMMON", "RARE", "VERY_RARE", "LEGENDARY"] as const;
 export const TRANSACTION_TYPES = [
   "REGISTRATION",
@@ -143,10 +145,13 @@ export const EXPLORATION_COOLDOWN_S = 60;
 export const EXPLORATION_XP = 10;
 export const EXPLORATION_WEIGHTS_KEY = "exploration_weights";
 export const DEFAULT_EXPLORATION_WEIGHTS: Record<string, number> = {
+  stone: 20,
   scrap_metal: 50,
   shattered_glass: 30,
   broken_bulb: 20,
 };
+// Weight that a system gets when an item is added to it from the Items page.
+export const DEFAULT_SYSTEM_ITEM_WEIGHT = 10;
 
 // Manufacturing: a list of recipes. Each recipe turns one input item into one
 // output item after a set time, with a chance of a byproduct.

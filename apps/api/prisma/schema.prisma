@@ -32,6 +32,12 @@ enum ItemRarity {
   LEGENDARY
 }
 
+// The systems that can give this item to a player. An item can be in both.
+enum ItemSource {
+  MINING
+  EXPLORATION
+}
+
 enum TransactionType {
   REGISTRATION
   SELL
@@ -199,6 +205,7 @@ model Item {
   stackable   Boolean            @default(true)
   maxStack    Int                @default(9999) @map("max_stack")
   isActive    Boolean            @default(true) @map("is_active")
+  obtainedFrom ItemSource[]      @default([]) @map("obtained_from")
   createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz
   inventory   Inventory[]

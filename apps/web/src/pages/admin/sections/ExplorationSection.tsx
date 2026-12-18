@@ -1,14 +1,12 @@
 import { Compass } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { MAX_MINING_WEIGHTS } from "@tycoon/shared";
+import { DEFAULT_SYSTEM_ITEM_WEIGHT, MAX_MINING_WEIGHTS } from "@tycoon/shared";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/field";
 import { TextAreaField } from "@/components/admin/form-controls";
+import { SystemItemPicker } from "@/components/admin/SystemItemPicker";
 import {
-  Badge,
   ConfirmDialog,
-  EmptyBlock,
   ErrorBlock,
   LoadingBlock,
   PageHeader,
@@ -20,7 +18,6 @@ import {
   useExplorationConfig,
   useUpdateExplorationConfig,
 } from "@/features/admin/hooks/useExploration";
-import { rarityTone, titleCase } from "@/lib/format";
 
 export function ExplorationSection() {
   const canWrite = useCanWrite();
@@ -37,7 +34,11 @@ export function ExplorationSection() {
     if (!config.data) return;
     const next: Record<string, string> = {};
     for (const item of config.data.items) {
-      next[item.id] = String(config.data.weights[item.id] ?? 0);
+      const raw = config.data.weights[item.id] ?? 0;
+      const included = item.obtainedFrom.includes("EXPLORATION");
+      next[item.id] = String(
+        included ? (raw > 0 ? raw : DEFAULT_SYSTEM_ITEM_WEIGHT) : 0,
+      );
     }
     setWeights(next);
   }, [config.data]);
@@ -105,54 +106,13 @@ export function ExplorationSection() {
               </span>
             </div>
 
-            <div>
-              <h3 className="mb-2 text-sm font-semibold">Exploration items</h3>
-              <p className="mb-3 text-xs text-muted-foreground">
-                Set a weight above zero to include any item from the Items catalog in exploration.
-                Weight 0 removes it from this system. Higher weight means a higher chance.
-              </p>
-              {itemRows.length === 0 ? (
-                <EmptyBlock>
-                No catalog item exists yet. Create one on the Items page first.
-                </EmptyBlock>
-              ) : null}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {itemRows.map((item) => {
-                  const value = Number(weights[item.id] ?? "0");
-                  const included = Number.isFinite(value) && value > 0;
-                  return (
-                    <div key={item.id} className="rounded-lg border p-3">
-                      <div className="mb-2 flex items-center justify-between gap-2 text-sm">
-                        <span className="font-medium">{item.name}</span>
-                        <span className="font-mono text-xs text-muted-foreground">{item.id}</span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge tone={rarityTone(item.rarity)}>{titleCase(item.rarity)}</Badge>
-                        {included ? <Badge tone="good">In exploration</Badge> : null}
-                        {!item.isActive ? <Badge tone="bad">Disabled</Badge> : null}
-                      </div>
-                      <div className="mt-2">
-                        <Field
-                          id={`exploration-weight-${item.id}`}
-                          label="Weight"
-                          type="number"
-                          min={0}
-                          step={1}
-                          disabled={!canWrite}
-                          value={weights[item.id] ?? "0"}
-                          onChange={(event) =>
-                            setWeights((current) => ({
-                              ...current,
-                              [item.id]: event.target.value,
-                            }))
-                          }
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <SystemItemPicker
+              source="EXPLORATION"
+              items={itemRows}
+              weights={weights}
+              onChange={setWeights}
+              disabled={!canWrite}
+            />
 
             <TextAreaField
               id="exploration-reason"

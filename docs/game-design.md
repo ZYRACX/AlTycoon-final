@@ -21,9 +21,10 @@ computes an outcome or writes game data directly.
 ## 2. Resources and mining
 
 Mining has a configurable cooldown (default 30 seconds). Each `/mine` operation
-makes 10 weighted rolls. Each roll picks one active catalog item configured for
-mining by weight and adds the equipment-multiplier yield to inventory. Item
-category does not limit which system can include it. The operation awards `miningXp × 10`
+makes 10 weighted rolls. Each roll picks one active catalog item whose
+`obtainedFrom` includes `MINING`, by weight, and adds the equipment-multiplier
+yield to inventory. Item category does not limit which system can include it.
+An item can belong to both mining and exploration. The operation awards `miningXp × 10`
 XP, adds 10 to `totalMined`, adds the total yield to `totalItemsCollected`, and
 records one `MiningOperation` per mined item.
 
@@ -39,7 +40,10 @@ records one `MiningOperation` per mined item.
 
 Weights, cooldown and mining XP are stored in `game_config` and editable in the
 dashboard. Admins can add any item from the Items catalog by setting a positive
-weight, or remove it by setting its weight to 0. Inactive items are skipped. If
+weight, or remove it with the Remove button. Removing sets the weight to 0.
+The system updates `Item.obtainedFrom` when the list is saved. On the Items page,
+the `Obtained from` checkboxes set the same value and add or remove the default
+weight 10 in that system. Inactive items are skipped. If
 no active weighted item exists,
 the action is refused with `ACTION_NOT_ALLOWED`. The seeded `mining_weights` row
 comes from the migrations; the `packages/shared` fallback default uses stone 35
@@ -64,8 +68,8 @@ a full inventory) rolls back the whole transaction, including the cooldown.
 
 ### Exploration
 
-`/explore` searches for items in its independently configured item list. It is
-not mining: the pickaxe multiplier does not
+`/explore` searches for items whose `obtainedFrom` includes `EXPLORATION`, in
+its independently configured item list. It is not mining: the pickaxe multiplier does not
 apply. Exploration has a cooldown of `EXPLORATION_COOLDOWN_S` (default 60
 seconds) on the per-player `EXPLORATION` cooldown row.
 
@@ -78,9 +82,14 @@ independent.
 
 | Item ID | Name | Rarity | Default weight | Sell price |
 | --- | --- | --- | ---: | ---: |
+| `stone` | Stone | Common | 20 | $2 |
 | `scrap_metal` | Scrap Metal | Common | 50 | $8 |
 | `shattered_glass` | Shattered Glass | Common | 30 | $4 |
 | `broken_bulb` | Broken Bulb | Common | 20 | $3 |
+
+Stone is the one default item that belongs to both systems. Gold Ore and the
+other mining resources belong only to mining. Scrap items belong only to
+exploration.
 
 The exploration gives `EXPLORATION_XP` (10) XP, adds 1 to
 `totalItemsCollected`, and does not change `totalMined`. The operation is

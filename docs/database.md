@@ -108,7 +108,8 @@ Indexes: `category`, `rarity`, `is_active`.
 ### game_config
 
 `id uuid pk`, `key text unique`, `value jsonb`. Settings keys are in
-`GAME_SETTING_KEYS` plus `mining_weights` and `manufacturing_config`.
+`GAME_SETTING_KEYS` plus `mining_weights`, `exploration_weights` and
+`manufacturing_config`.
 
 ### audit_log
 
@@ -120,8 +121,8 @@ to user, so history survives account deletion. Indexes: `created_at`,
 
 ### cooldown
 
-`id uuid pk`, `player_id fk cascade`, `action enum CooldownAction` (currently
-`MINING`), `expires_at timestamptz`. Unique `(player_id, action)`. Index
+`id uuid pk`, `player_id fk cascade`, `action enum CooldownAction` (`MINING`,
+`EXPLORATION`), `expires_at timestamptz`. Unique `(player_id, action)`. Index
 `expires_at`.
 
 ### mining_operation
@@ -171,6 +172,16 @@ enum, adds the scrap items `scrap_metal` (Scrap Metal), `shattered_glass`
 with sell prices 8, 4 and 3, and seeds `exploration_weights` in `game_config`
 with `{ "scrap_metal": 50, "shattered_glass": 30, "broken_bulb": 20 }` using
 `ON CONFLICT DO NOTHING` so existing admin edits are kept.
+
+### item obtained_from (migration `item_obtained_from`)
+
+The `item_obtained_from` migration adds the enum `ItemSource` (`MINING`,
+`EXPLORATION`) and the column `item.obtained_from ItemSource[]` with an empty
+default. An item can contain both values. The migration fills the column from
+positive weights in `mining_weights` and `exploration_weights`, and adds
+`stone` to exploration with weight 20 when it is missing. Saving a system
+weight list or an item's `obtainedFrom` updates the other side in the same
+transaction.
 
 ### session change
 
