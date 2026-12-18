@@ -274,7 +274,7 @@ export class GameConfigService {
   async updateMiningConfig(
     input: MiningConfigUpdateInput,
     actor: AdminActor,
-    resources: MiningConfigView["resources"],
+    items: MiningConfigView["items"],
   ): Promise<MiningConfigView> {
     const entries: { key: string; value: unknown }[] = [];
     if (input.cooldownSeconds !== undefined) {
@@ -290,7 +290,7 @@ export class GameConfigService {
       entries.push({ key: MINING_WEIGHTS_KEY, value: input.weights });
     }
     if (entries.length > 0) await this.write(entries, actor, input.reason);
-    return this.getMiningConfig(resources);
+    return this.getMiningConfig(items);
   }
 
   async updateEconomyConfig(
@@ -347,14 +347,14 @@ export class GameConfigService {
   }
 
   async getMiningConfig(
-    resources: MiningConfigView["resources"] = [],
+    items: MiningConfigView["items"] = [],
   ): Promise<MiningConfigView> {
     const { settings, weights } = await this.load();
     return {
       cooldownSeconds: settings.miningCooldownSeconds,
       miningXp: settings.miningXp,
       weights,
-      resources,
+      items,
     };
   }
 }

@@ -21,8 +21,9 @@ computes an outcome or writes game data directly.
 ## 2. Resources and mining
 
 Mining has a configurable cooldown (default 30 seconds). Each `/mine` operation
-makes 10 weighted rolls. Each roll picks one active resource by weight and adds
-the equipment-multiplier yield to inventory. The operation awards `miningXp × 10`
+makes 10 weighted rolls. Each roll picks one active catalog item configured for
+mining by weight and adds the equipment-multiplier yield to inventory. Item
+category does not limit which system can include it. The operation awards `miningXp × 10`
 XP, adds 10 to `totalMined`, adds the total yield to `totalItemsCollected`, and
 records one `MiningOperation` per mined item.
 
@@ -37,7 +38,9 @@ records one `MiningOperation` per mined item.
 | `diamond` | Diamond | Very rare | 3 | $300 |
 
 Weights, cooldown and mining XP are stored in `game_config` and editable in the
-dashboard. Inactive resources are skipped. If no active weighted resource exists,
+dashboard. Admins can add any item from the Items catalog by setting a positive
+weight, or remove it by setting its weight to 0. Inactive items are skipped. If
+no active weighted item exists,
 the action is refused with `ACTION_NOT_ALLOWED`. The seeded `mining_weights` row
 comes from the migrations; the `packages/shared` fallback default uses stone 35
 and cobalt_ore 5 (`docs/constants.md` §9).
@@ -61,13 +64,17 @@ a full inventory) rolls back the whole transaction, including the cooldown.
 
 ### Exploration
 
-`/explore` searches for scrap. It is not mining: the pickaxe multiplier does not
+`/explore` searches for items in its independently configured item list. It is
+not mining: the pickaxe multiplier does not
 apply. Exploration has a cooldown of `EXPLORATION_COOLDOWN_S` (default 60
 seconds) on the per-player `EXPLORATION` cooldown row.
 
 Each exploration makes one weighted roll on the active exploration items and
 adds 1 unit to inventory. The weights are stored in `game_config` under
-`exploration_weights` and fall back to `DEFAULT_EXPLORATION_WEIGHTS`.
+`exploration_weights` and fall back to `DEFAULT_EXPLORATION_WEIGHTS` only before
+an admin has saved an exploration list. Admins can include any catalog item or
+remove it by setting its weight to 0. The mining and exploration lists are
+independent.
 
 | Item ID | Name | Rarity | Default weight | Sell price |
 | --- | --- | --- | ---: | ---: |

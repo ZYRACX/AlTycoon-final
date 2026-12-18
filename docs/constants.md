@@ -194,7 +194,7 @@ Web (`apps/web/.env`):
 | `EXPLORATION_COOLDOWN_S` | `60` | default exploration cooldown |
 | `EXPLORATION_XP` | `10` | XP per exploration |
 | `EXPLORATION_WEIGHTS_KEY` | `exploration_weights` | `game_config` key for exploration weights |
-| `DEFAULT_EXPLORATION_WEIGHTS` | scrap_metal 50, shattered_glass 30, broken_bulb 20 | fallback exploration weights |
+| `DEFAULT_EXPLORATION_WEIGHTS` | scrap_metal 50, shattered_glass 30, broken_bulb 20 | initial exploration weights when no saved list exists |
 | `DEFAULT_MINING_WEIGHTS` | stone 35, coal 25, copper_ore 15, iron_ore 10, cobalt_ore 5, gold_ore 7, diamond 3 | fallback reward weights in `packages/shared` |
 | `MANUFACTURING_CONFIG_KEY` | `manufacturing_config` | `game_config` key for manufacturing |
 | `MANUFACTURING_DEFAULT_RECIPES` | `pure_iron` (60 s, 25% coal), `pure_copper` (90 s, 20% coal), `pure_gold` (120 s, 10% coal) | default manufacturing recipes |

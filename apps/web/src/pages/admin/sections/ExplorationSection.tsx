@@ -43,7 +43,6 @@ export function ExplorationSection() {
   }, [config.data]);
 
   function review() {
-    let total = 0;
     let included = 0;
     for (const item of itemRows) {
       const raw = weights[item.id] ?? "0";
@@ -53,13 +52,8 @@ export function ExplorationSection() {
         return;
       }
       if (value > 0) {
-        total += value;
         included += 1;
       }
-    }
-    if (total <= 0) {
-      setError("At least one scrap item weight must be above zero.");
-      return;
     }
     if (included > MAX_MINING_WEIGHTS) {
       setError(`You can add at most ${MAX_MINING_WEIGHTS} items to exploration.`);

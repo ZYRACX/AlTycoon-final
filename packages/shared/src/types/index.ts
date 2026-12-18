@@ -398,7 +398,7 @@ export type MiningConfigView = {
   cooldownSeconds: number;
   miningXp: number;
   weights: Record<string, number>;
-  resources: {
+  items: {
     id: string;
     name: string;
     rarity: ItemRarity;

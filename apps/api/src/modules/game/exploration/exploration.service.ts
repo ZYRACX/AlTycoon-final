@@ -52,7 +52,7 @@ export class ExplorationService {
       const activeMap = new Map<string, Item>(activeItems.map((item) => [item.id, item]));
       const entries = Object.entries(explorationWeights).filter(([id]) => activeMap.has(id));
       if (entries.length === 0) {
-        throw new AppError("ACTION_NOT_ALLOWED", "No active scrap item is available to find.");
+        throw new AppError("ACTION_NOT_ALLOWED", "No active item is configured for exploration.");
       }
 
       const cooldownExpiresAt = await this.cooldowns.consume(
@@ -66,7 +66,7 @@ export class ExplorationService {
       const chosenId = pickWeighted(entries, rng);
       const item = activeMap.get(chosenId);
       if (!item) {
-        throw new AppError("ACTION_NOT_ALLOWED", "No active scrap item is available to find.");
+        throw new AppError("ACTION_NOT_ALLOWED", "No active item is configured for exploration.");
       }
 
       const quantity = 1;
@@ -130,12 +130,6 @@ export class ExplorationService {
       const weights: Record<string, number> = {};
       for (const [id, weight] of Object.entries(input.weights)) {
         if (allowed.has(id) && weight > 0) weights[id] = weight;
-      }
-      if (Object.keys(weights).length === 0) {
-        throw new AppError(
-          "VALIDATION_FAILED",
-          "Give at least one scrap item weight above zero.",
-        );
       }
       await this.config.updateExplorationConfig({ ...input, weights }, actor);
     }

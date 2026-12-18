@@ -514,10 +514,10 @@ Role column. Responses use the shared types in `packages/shared/src/types`.
 
 | Method | Path | Role | Notes |
 | --- | --- | --- | --- |
-| GET | `/admin/mining/config` | any | cooldown, mining XP, weights, resource list |
+| GET | `/admin/mining/config` | any | cooldown, mining XP, weights, full item catalog list |
 | PATCH | `/admin/mining/config` | OWNER, ADMINISTRATOR | `{ cooldownSeconds?, miningXp?, weights?, reason? }` |
 | GET | `/admin/mining/statistics` | any | total operations, distribution, recent operations |
-| GET | `/admin/exploration/config` | any | cooldown, exploration XP, weights, Material item list |
+| GET | `/admin/exploration/config` | any | cooldown, exploration XP, weights, full item catalog list |
 | PATCH | `/admin/exploration/config` | OWNER, ADMINISTRATOR | `{ weights?, reason? }` |
 | GET | `/admin/manufacturing/config` | any | current `ManufacturingConfigView` with the recipe list |
 | PATCH | `/admin/manufacturing/config` | OWNER, ADMINISTRATOR | `{ recipes: [{ id, inputItemId, outputItemId, inputQuantity, outputQuantity, durationSeconds, byproductItemId, byproductChancePercent, byproductQuantity, isActive }], reason? }` (replaces the recipe list) |

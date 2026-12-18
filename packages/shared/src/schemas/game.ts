@@ -189,14 +189,9 @@ export const TransactionListQuerySchema = z
 
 export const MiningWeightsSchema = z
   .record(ItemIdSchema, z.number().min(0).max(1_000_000))
-  .refine((weights) => Object.keys(weights).length > 0, "Give at least one resource weight.")
   .refine(
     (weights) => Object.keys(weights).length <= MAX_MINING_WEIGHTS,
     `At most ${MAX_MINING_WEIGHTS} weights.`,
-  )
-  .refine(
-    (weights) => Object.values(weights).some((weight) => weight > 0),
-    "At least one weight must be above zero.",
   );
 
 export const MiningConfigUpdateSchema = z
@@ -217,14 +212,9 @@ export const MiningConfigUpdateSchema = z
 
 export const ExplorationWeightsSchema = z
   .record(ItemIdSchema, z.number().min(0).max(1_000_000))
-  .refine((weights) => Object.keys(weights).length > 0, "Give at least one scrap item weight.")
   .refine(
     (weights) => Object.keys(weights).length <= MAX_MINING_WEIGHTS,
     `At most ${MAX_MINING_WEIGHTS} weights.`,
-  )
-  .refine(
-    (weights) => Object.values(weights).some((weight) => weight > 0),
-    "At least one weight must be above zero.",
   );
 
 export const ExplorationConfigUpdateSchema = z

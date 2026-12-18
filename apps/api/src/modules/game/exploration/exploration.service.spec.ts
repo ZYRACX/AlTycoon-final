@@ -137,6 +137,22 @@ describe("ExplorationService.explore", () => {
     expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", BROKEN_BULB, 1, 100);
   });
 
+  it("can find a Resource catalog item when it is configured for exploration", async () => {
+    const copperOre = { ...SCRAP_METAL, id: "copper_ore", name: "Copper Ore", category: "RESOURCE" as const };
+    const tx = makeTx({ items: [copperOre] });
+    const { service, addItemTx } = makeService(tx);
+    const config = service["config"] as unknown as { load: Fn };
+    config.load.mockResolvedValue({
+      settings: { inventoryCapacity: 100, xpPerLevelBase: 100 },
+      explorationWeights: { copper_ore: 100 },
+    });
+
+    const result = await service.explore("p1", NOW, () => 0.1);
+
+    expect(result.item.id).toBe("copper_ore");
+    expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", copperOre, 1, 100);
+  });
+
   it("refuses a banned player before the cooldown", async () => {
     const tx = makeTx({ player: { ...PLAYER, bannedAt: NOW } });
     const { service, consume, addItemTx } = makeService(tx);
