@@ -1,21 +1,25 @@
 import { Injectable } from "@nestjs/common";
-import type { GameConfig } from "@prisma/client";
+import type { GameConfig, Prisma } from "@prisma/client";
 import {
   DEFAULT_EXPLORATION_WEIGHTS,
   DEFAULT_MINING_WEIGHTS,
+  DEFAULT_SYSTEM_ITEM_WEIGHT,
   EXPLORATION_WEIGHTS_KEY,
   GAME_SETTING_DEFAULTS,
   GAME_SETTING_KEYS,
+  ITEM_SOURCES,
   MANUFACTURING_CONFIG_KEY,
   MANUFACTURING_DEFAULT_RECIPES,
   MANUFACTURING_DURATION_S_MAX,
   MANUFACTURING_DURATION_S_MIN,
   MANUFACTURING_QUANTITY_MAX,
   MANUFACTURING_RECIPES_MAX,
+  MAX_MINING_WEIGHTS,
   MINING_WEIGHTS_KEY,
   type EconomyConfigUpdateInput,
   type ExplorationConfigUpdateInput,
   type GameSettingsView,
+  type ItemSource,
   type ManufacturingRecipeInput,
   type MiningConfigUpdateInput,
   type MiningConfigView,
@@ -58,6 +62,14 @@ function asWeights(
   // Defaults apply only when no valid config object exists yet.
   return out;
 }
+
+const SOURCE_WEIGHT_CONFIG: Record<
+  ItemSource,
+  { key: string; fallback: Record<string, number> }
+> = {
+  MINING: { key: MINING_WEIGHTS_KEY, fallback: DEFAULT_MINING_WEIGHTS },
+  EXPLORATION: { key: EXPLORATION_WEIGHTS_KEY, fallback: DEFAULT_EXPLORATION_WEIGHTS },
+};
 
 const DEFAULT_RECIPES: ManufacturingRecipeInput[] = MANUFACTURING_DEFAULT_RECIPES.map(
   (recipe) => ({ ...recipe, byproductItemId: recipe.byproductItemId }),
@@ -207,6 +219,7 @@ export class GameConfigService {
     actor: AdminActor,
     reason: string | undefined,
     metadata?: Record<string, unknown>,
+    afterWrite?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       for (const entry of entries) {
@@ -216,6 +229,7 @@ export class GameConfigService {
           update: { value: JSON.parse(JSON.stringify(entry.value)) },
         });
       }
+      if (afterWrite) await afterWrite(tx);
       await this.audit.record(tx, actor, {
         action: "CONFIG_UPDATE",
         targetType: "game_config",
@@ -289,7 +303,13 @@ export class GameConfigService {
     if (input.weights !== undefined) {
       entries.push({ key: MINING_WEIGHTS_KEY, value: input.weights });
     }
-    if (entries.length > 0) await this.write(entries, actor, input.reason);
+    if (entries.length > 0) {
+      await this.write(entries, actor, input.reason, undefined, async (tx) => {
+        if (input.weights !== undefined) {
+          await this.applySystemWeightsToItemsTx(tx, "MINING", input.weights);
+        }
+      });
+    }
     return this.getMiningConfig(items);
   }
 
@@ -324,9 +344,66 @@ export class GameConfigService {
         [{ key: EXPLORATION_WEIGHTS_KEY, value: input.weights }],
         actor,
         input.reason,
+        undefined,
+        (tx) => this.applySystemWeightsToItemsTx(tx, "EXPLORATION", input.weights!),
       );
     }
     return this.getExplorationWeights();
+  }
+
+  // Keeps Item.obtainedFrom in sync when a system saves its weight list.
+  private async applySystemWeightsToItemsTx(
+    tx: Prisma.TransactionClient,
+    source: ItemSource,
+    weights: Record<string, number>,
+  ): Promise<void> {
+    const items = await tx.item.findMany({ select: { id: true, obtainedFrom: true } });
+    for (const item of items) {
+      const shouldHave = (weights[item.id] ?? 0) > 0;
+      const has = item.obtainedFrom.includes(source);
+      if (shouldHave === has) continue;
+      const next = shouldHave
+        ? [...item.obtainedFrom, source]
+        : item.obtainedFrom.filter((value) => value !== source);
+      await tx.item.update({ where: { id: item.id }, data: { obtainedFrom: next } });
+    }
+  }
+
+  // Keeps the system weight lists in sync when an item's obtainedFrom changes.
+  // Adds a default weight for a new system and removes the weight for a removed one.
+  async syncItemSourcesTx(
+    tx: Prisma.TransactionClient,
+    itemId: string,
+    before: ItemSource[],
+    after: ItemSource[],
+  ): Promise<void> {
+    for (const source of ITEM_SOURCES) {
+      const had = before.includes(source);
+      const has = after.includes(source);
+      if (had === has) continue;
+      const { key, fallback } = SOURCE_WEIGHT_CONFIG[source];
+      const row = await tx.gameConfig.findUnique({ where: { key } });
+      const next: Record<string, number> = { ...asWeights(row?.value, fallback) };
+      if (has) {
+        if (!((next[itemId] ?? 0) > 0)) {
+          const active = Object.values(next).filter((weight) => weight > 0).length;
+          if (active >= MAX_MINING_WEIGHTS) {
+            throw new AppError(
+              "VALIDATION_FAILED",
+              `At most ${MAX_MINING_WEIGHTS} items can be in ${source.toLowerCase()}.`,
+            );
+          }
+          next[itemId] = DEFAULT_SYSTEM_ITEM_WEIGHT;
+        }
+      } else {
+        delete next[itemId];
+      }
+      await tx.gameConfig.upsert({
+        where: { key },
+        create: { key, value: JSON.parse(JSON.stringify(next)) },
+        update: { value: JSON.parse(JSON.stringify(next)) },
+      });
+    }
   }
 
   async updateManufacturingRecipes(

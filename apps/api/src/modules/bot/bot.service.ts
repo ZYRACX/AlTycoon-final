@@ -13,6 +13,7 @@ import type {
   EquipmentView,
   ExplorationResult,
   InventoryView,
+  InventoryUpgradeResult,
   LeaderboardQueryInput,
   ManufacturingCollectResult,
   ManufacturingStatusView,
@@ -98,6 +99,11 @@ export class BotService {
   async getInventory(discordId: string): Promise<InventoryView> {
     const player = await this.playable(discordId);
     return this.inventory.getInventory(player.id);
+  }
+
+  async upgradeInventory(discordId: string): Promise<InventoryUpgradeResult> {
+    const player = await this.playable(discordId);
+    return this.inventory.upgradeCapacity(player.id);
   }
 
   async sell(discordId: string, input: BotSellInput): Promise<SellResultView> {

@@ -477,6 +477,7 @@ Role column. Responses use the shared types in `packages/shared/src/types`.
 | --- | --- | --- | --- |
 | GET | `/admin/players` | any | `query`, `level`, `registeredFrom`, `registeredTo`, `sortBy` (`balance`,`xp`,`level`,`createdAt`,`lastActiveAt`), `sortDir`, `page`, `pageSize` |
 | GET | `/admin/players/:id` | any | profile, inventory, equipment, last 25 transactions, last 10 mining ops |
+| GET | `/admin/players/:id/activity` | any | paginated successful mining/exploration timeline; optional `action` (`MINING` or `EXPLORATION`), `page`, `pageSize` |
 | PATCH | `/admin/players/:id` | OWNER, ADMINISTRATOR, MODERATOR | `{ username?, displayName?, banned?, reason? }`; MODERATOR may change only `banned`/`reason`; a restriction needs a reason |
 | GET | `/admin/players/:id/inventory` | any | `InventoryView` |
 | GET | `/admin/players/:id/transactions` | any | paginated `TransactionView` |
@@ -489,8 +490,8 @@ Role column. Responses use the shared types in `packages/shared/src/types`.
 | --- | --- | --- | --- |
 | GET | `/admin/items` | any | query, category, rarity, active, sortBy, sortDir, page, pageSize |
 | GET | `/admin/items/:id` | any | one item |
-| POST | `/admin/items` | OWNER, ADMINISTRATOR | create; duplicate id gives `409 ITEM_EXISTS` |
-| PATCH | `/admin/items/:id` | OWNER, ADMINISTRATOR | edit metadata; id is immutable |
+| POST | `/admin/items` | OWNER, ADMINISTRATOR | create; `obtainedFrom` is an array of `MINING` and/or `EXPLORATION`; duplicate id gives `409 ITEM_EXISTS` |
+| PATCH | `/admin/items/:id` | OWNER, ADMINISTRATOR | edit metadata including `obtainedFrom`; id is immutable |
 | DELETE | `/admin/items/:id` | OWNER, ADMINISTRATOR | soft disable (`isActive=false`); history stays |
 
 ### Inventory
@@ -514,11 +515,11 @@ Role column. Responses use the shared types in `packages/shared/src/types`.
 
 | Method | Path | Role | Notes |
 | --- | --- | --- | --- |
-| GET | `/admin/mining/config` | any | cooldown, mining XP, weights, full item catalog list |
-| PATCH | `/admin/mining/config` | OWNER, ADMINISTRATOR | `{ cooldownSeconds?, miningXp?, weights?, reason? }` |
+| GET | `/admin/mining/config` | any | cooldown, mining XP, weights, full item catalog list with `obtainedFrom` |
+| PATCH | `/admin/mining/config` | OWNER, ADMINISTRATOR | `{ cooldownSeconds?, miningXp?, weights?, reason? }`; weights above zero add `MINING` to the item, missing items lose it |
 | GET | `/admin/mining/statistics` | any | total operations, distribution, recent operations |
-| GET | `/admin/exploration/config` | any | cooldown, exploration XP, weights, full item catalog list |
-| PATCH | `/admin/exploration/config` | OWNER, ADMINISTRATOR | `{ weights?, reason? }` |
+| GET | `/admin/exploration/config` | any | cooldown, exploration XP, weights, full item catalog list with `obtainedFrom` |
+| PATCH | `/admin/exploration/config` | OWNER, ADMINISTRATOR | `{ weights?, reason? }`; weights above zero add `EXPLORATION` to the item, missing items lose it |
 | GET | `/admin/manufacturing/config` | any | current `ManufacturingConfigView` with the recipe list |
 | PATCH | `/admin/manufacturing/config` | OWNER, ADMINISTRATOR | `{ recipes: [{ id, inputItemId, outputItemId, inputQuantity, outputQuantity, durationSeconds, byproductItemId, byproductChancePercent, byproductQuantity, isActive }], reason? }` (replaces the recipe list) |
 | DELETE | `/admin/manufacturing/jobs/:playerId` | OWNER, ADMINISTRATOR | cancel a player's running job to recover a job that cannot be collected; writes a `MANUFACTURING_JOB_CANCEL` audit row |
@@ -560,11 +561,12 @@ other caller and validate all input with shared zod schemas.
 | POST | `/bot/players/start` | `{ discordId, username?, displayName? }` | find or create the global account; returns `{ profile, created }` |
 | GET | `/bot/players/:discordId` | — | player profile; banned players get `ACCOUNT_BANNED` |
 | POST | `/bot/players/:discordId/mine` | — | one mining operation |
-| POST | `/bot/players/:discordId/explore` | — | one exploration: finds 1 random scrap item, uses the `EXPLORATION` cooldown, returns `ExplorationResult` |
+| POST | `/bot/players/:discordId/explore` | — | one exploration: finds 1 random active item whose `obtainedFrom` includes `EXPLORATION`, uses the `EXPLORATION` cooldown, returns `ExplorationResult` |
 | GET | `/bot/players/:discordId/manufacturing` | — | `ManufacturingStatusView`: recipe list with item names and the player's job, if one exists |
 | POST | `/bot/players/:discordId/manufacturing/start` | `{ recipeId, quantity? }` | consume the total input and start one job for `quantity` batches; `ManufacturingStatusView` |
 | POST | `/bot/players/:discordId/manufacturing/collect` | — | collect a ready job; `ManufacturingCollectResult` with `output` item/quantity and `byproduct` item/quantity or `null` (byproduct is rolled once per batch; a byproduct that does not fit is skipped) |
 | GET | `/bot/players/:discordId/inventory` | — | inventory and capacity |
+| POST | `/bot/players/:discordId/inventory/upgrade` | — | buy the next capacity upgrade; atomically consumes its money and materials and returns new capacity and next upgrade costs |
 | POST | `/bot/players/:discordId/sell` | `{ itemId?, quantity? }` | sell one item stack, or all items when `itemId` is omitted |
 | GET | `/bot/shop` | — | `{ enabled, equipment }` |
 | POST | `/bot/players/:discordId/shop/buy` | `{ equipmentId }` | buy and equip a pickaxe |

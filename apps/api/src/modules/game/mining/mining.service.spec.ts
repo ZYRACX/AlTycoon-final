@@ -49,6 +49,7 @@ const ITEM = {
   stackable: true,
   maxStack: 9999,
   isActive: true,
+  obtainedFrom: ["MINING"] as const,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -135,8 +136,8 @@ describe("mining helpers", () => {
 describe("MiningService.updateConfig", () => {
   it("accepts any catalog item with a weight above zero", async () => {
     const resources = [
-      { id: "stone", name: "Stone", rarity: "COMMON" as const, emojiName: "stone", isActive: true },
-      { id: "scrap_metal", name: "Scrap Metal", rarity: "COMMON" as const, emojiName: "scrap_metal", isActive: true },
+      { id: "stone", name: "Stone", rarity: "COMMON" as const, emojiName: "stone", isActive: true, obtainedFrom: ["MINING"] },
+      { id: "scrap_metal", name: "Scrap Metal", rarity: "COMMON" as const, emojiName: "scrap_metal", isActive: true, obtainedFrom: ["MINING"] },
     ];
     const prisma = {
       item: { findMany: jest.fn(async () => resources) },
@@ -168,6 +169,21 @@ describe("MiningService.updateConfig", () => {
 });
 
 describe("MiningService.mine", () => {
+  it("asks the database for active items that belong to mining", async () => {
+    const tx = makeTx();
+    const { service } = makeService(tx);
+
+    await service.mine("p1", NOW, () => 0.1);
+
+    expect(tx.item.findMany).toHaveBeenCalledWith({
+      where: {
+        id: { in: ["stone"] },
+        isActive: true,
+        obtainedFrom: { has: "MINING" },
+      },
+    });
+  });
+
   it("mines ten weighted drops, applies the pickaxe multiplier and awards XP", async () => {
     const tx = makeTx();
     const { service, consume, addItemTx } = makeService(tx);

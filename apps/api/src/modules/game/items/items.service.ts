@@ -11,6 +11,7 @@ import type {
 import { AppError } from "../../../common/errors/app-error";
 import { PrismaService } from "../../../prisma/prisma.service";
 import { AuditService } from "../audit.service";
+import { GameConfigService } from "../config/game-config.service";
 import { type AdminActor, isUniqueViolation } from "../game.types";
 import { itemView } from "../mappers";
 
@@ -19,6 +20,7 @@ export class ItemsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly config: GameConfigService,
   ) {}
 
   async list(query: ItemListQueryInput): Promise<Paginated<ItemView>> {
@@ -77,7 +79,10 @@ export class ItemsService {
   async create(input: ItemCreateInput, actor: AdminActor): Promise<ItemView> {
     try {
       const created = await this.prisma.$transaction(async (tx) => {
-        const row = await tx.item.create({ data: input });
+        const row = await tx.item.create({
+          data: { ...input, obtainedFrom: input.obtainedFrom ?? [] },
+        });
+        await this.config.syncItemSourcesTx(tx, row.id, [], row.obtainedFrom);
         await this.audit.record(tx, actor, {
           action: "ITEM_CREATE",
           targetType: "item",
@@ -86,6 +91,7 @@ export class ItemsService {
         });
         return row;
       });
+      this.config.invalidate();
       return itemView(created);
     } catch (error) {
       if (isUniqueViolation(error)) throw new AppError("ITEM_EXISTS");
@@ -113,7 +119,13 @@ export class ItemsService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      const row = await tx.item.update({ where: { id }, data: input });
+      const row = await tx.item.update({
+        where: { id },
+        data: input,
+      });
+      if (input.obtainedFrom !== undefined) {
+        await this.config.syncItemSourcesTx(tx, id, before.obtainedFrom, row.obtainedFrom);
+      }
       await this.audit.record(tx, actor, {
         action: "ITEM_UPDATE",
         targetType: "item",
@@ -126,6 +138,7 @@ export class ItemsService {
       });
       return row;
     });
+    this.config.invalidate();
     return itemView(updated);
   }
 

@@ -30,6 +30,7 @@ export const COMMAND_DEFINITIONS = [
         .setRequired(false),
     ),
   new SlashCommandBuilder().setName("inventory").setDescription("Show your inventory"),
+  new SlashCommandBuilder().setName("upgrade").setDescription("Upgrade your inventory capacity with money and materials"),
   new SlashCommandBuilder()
     .setName("sell")
     .setDescription("Sell one item or everything that can be sold")
@@ -76,6 +77,7 @@ export const MESSAGE_COMMANDS = [
   { name: "explore", aliases: [] },
   { name: "manufacture", aliases: [] },
   { name: "inventory", aliases: [] },
+  { name: "upgrade", aliases: [] },
   { name: "sell", aliases: [] },
   { name: "shop", aliases: [] },
   { name: "leaderboard", aliases: [] },

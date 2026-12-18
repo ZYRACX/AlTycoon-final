@@ -6,7 +6,9 @@ import type {
   InventoryView,
   Paginated,
   PlayerItemChangeInput,
+  InventoryUpgradeResult,
 } from "@tycoon/shared";
+import { INVENTORY_CAPACITY_UPGRADES } from "@tycoon/shared";
 import { AppError } from "../../../common/errors/app-error";
 import { PrismaService } from "../../../prisma/prisma.service";
 import { AuditService } from "../audit.service";
@@ -23,20 +25,21 @@ export class InventoryService {
   ) {}
 
   async getInventory(playerId: string): Promise<InventoryView> {
-    const [rows, settings] = await Promise.all([
+    const [rows, settings, player] = await Promise.all([
       this.prisma.inventory.findMany({
         where: { playerId, quantity: { gt: 0 } },
         include: { item: true },
         orderBy: { itemId: "asc" },
       }),
       this.config.getSettings(),
+      this.prisma.player.findUnique({ where: { id: playerId }, select: { inventoryCapacityBonus: true } }),
     ]);
 
     const entries = rows.map(inventoryEntryView);
     return {
       entries,
       totalQuantity: entries.reduce((sum, entry) => sum + entry.quantity, 0),
-      capacity: settings.inventoryCapacity,
+      capacity: settings.inventoryCapacity + (player?.inventoryCapacityBonus ?? 0),
     };
   }
 
@@ -67,7 +70,9 @@ export class InventoryService {
       _sum: { quantity: true },
     });
     const currentTotal = total._sum.quantity ?? 0;
-    if (currentTotal + quantity > capacity) throw new AppError("INVENTORY_FULL");
+    const player = await tx.player.findUnique({ where: { id: playerId }, select: { inventoryCapacityBonus: true } });
+    const effectiveCapacity = capacity + (player?.inventoryCapacityBonus ?? 0);
+    if (currentTotal + quantity > effectiveCapacity) throw new AppError("INVENTORY_FULL");
 
     const limit = item.stackable ? item.maxStack : 1;
     const next = (row?.quantity ?? 0) + quantity;
@@ -81,6 +86,34 @@ export class InventoryService {
       update: { quantity: next },
     });
     return next;
+  }
+
+  async upgradeCapacity(playerId: string): Promise<InventoryUpgradeResult> {
+    const settings = await this.config.getSettings();
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "player" WHERE id = ${playerId}::uuid FOR UPDATE`;
+      const player = await tx.player.findUnique({ where: { id: playerId } });
+      if (!player) throw new AppError("NOT_FOUND", "Create your account first with /start.");
+      if (player.bannedAt) throw new AppError("ACCOUNT_BANNED");
+      const tier = INVENTORY_CAPACITY_UPGRADES[player.inventoryUpgradeLevel];
+      if (!tier) throw new AppError("ACTION_NOT_ALLOWED", "Your inventory is already at its maximum capacity.");
+      if (player.money < tier.moneyCost) throw new AppError("INSUFFICIENT_FUNDS");
+      await this.removeItemTx(tx, playerId, tier.itemId, tier.itemQuantity);
+      const previousCapacity = settings.inventoryCapacity + player.inventoryCapacityBonus;
+      const capacity = previousCapacity + tier.capacityIncrease;
+      const updated = await tx.player.update({
+        where: { id: playerId },
+        data: { money: { decrement: tier.moneyCost }, inventoryCapacityBonus: { increment: tier.capacityIncrease }, inventoryUpgradeLevel: { increment: 1 }, lastActiveAt: new Date() },
+      });
+      await tx.transaction.create({ data: { playerId, type: "PURCHASE", amount: -tier.moneyCost, balanceAfter: updated.money, description: `Inventory capacity upgrade (+${tier.capacityIncrease})` } });
+      await tx.playerStats.upsert({
+        where: { playerId },
+        create: { playerId, totalMoneySpent: tier.moneyCost },
+        update: { totalMoneySpent: { increment: tier.moneyCost } },
+      });
+      const next = INVENTORY_CAPACITY_UPGRADES[player.inventoryUpgradeLevel + 1];
+      return { capacity, previousCapacity, moneySpent: tier.moneyCost, itemId: tier.itemId, itemName: tier.itemName, itemQuantity: tier.itemQuantity, nextUpgrade: next ?? null };
+    });
   }
 
   async removeItemTx(tx: Tx, playerId: string, itemId: string, quantity: number): Promise<number> {

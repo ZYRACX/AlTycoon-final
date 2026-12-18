@@ -9,6 +9,7 @@ import type {
 import type {
   EquipmentView,
   InventoryEntryView,
+  ItemSource,
   ItemView,
   MiningOperationView,
   PlayerEquipmentView,
@@ -35,6 +36,7 @@ export function itemView(item: Item): ItemView {
     stackable: item.stackable,
     maxStack: item.maxStack,
     isActive: item.isActive,
+    obtainedFrom: item.obtainedFrom as ItemSource[],
   };
 }
 

@@ -55,6 +55,8 @@ emoji mapping use names like `iron_ore`, not generated UUIDs.
 | xp | int | default 0 |
 | level | int | default 1 |
 | current_equipment_id | varchar(64) null | fk equipment, `on delete set null` |
+| inventory_capacity_bonus | int | default 0; personal capacity added to configured base |
+| inventory_upgrade_level | int | default 0; number of purchased capacity upgrades |
 | banned_at | timestamptz null | restriction flag |
 | ban_reason | text null | |
 | last_active_at | timestamptz null | activity window for dashboard |
@@ -108,7 +110,8 @@ Indexes: `category`, `rarity`, `is_active`.
 ### game_config
 
 `id uuid pk`, `key text unique`, `value jsonb`. Settings keys are in
-`GAME_SETTING_KEYS` plus `mining_weights` and `manufacturing_config`.
+`GAME_SETTING_KEYS` plus `mining_weights`, `exploration_weights` and
+`manufacturing_config`.
 
 ### audit_log
 
@@ -120,14 +123,24 @@ to user, so history survives account deletion. Indexes: `created_at`,
 
 ### cooldown
 
-`id uuid pk`, `player_id fk cascade`, `action enum CooldownAction` (currently
-`MINING`), `expires_at timestamptz`. Unique `(player_id, action)`. Index
+`id uuid pk`, `player_id fk cascade`, `action enum CooldownAction` (`MINING`,
+`EXPLORATION`), `expires_at timestamptz`. Unique `(player_id, action)`. Index
 `expires_at`.
 
 ### mining_operation
 
 `id uuid pk`, `player_id fk cascade`, `item_id fk restrict`, `quantity int`,
 `xp int`. Indexes: `(player_id, created_at)`, `created_at`, `item_id`.
+
+### player_activity_log (migration `player_activity_log`)
+
+One append-only row per successful mining or exploration action. Stores
+`id uuid pk`, `player_id uuid fk cascade`, `action varchar(16)` (`MINING` or
+`PlayerActivityAction` enum (`MINING`, `EXPLORATION`), `items jsonb` (snapshotted item ID/name/emoji and quantity), and
+`xp int`. Indexes: `(player_id, created_at)`, `(action, created_at)`. This
+provides a durable timeline and per-item totals independent of inventory changes.
+Existing history before this migration remains in mining_operation; new activity
+is logged after the migration is applied.
 
 ### manufacturing_job (migrations `manufacturing_system`, `manufacturing_recipes`)
 
@@ -171,6 +184,16 @@ enum, adds the scrap items `scrap_metal` (Scrap Metal), `shattered_glass`
 with sell prices 8, 4 and 3, and seeds `exploration_weights` in `game_config`
 with `{ "scrap_metal": 50, "shattered_glass": 30, "broken_bulb": 20 }` using
 `ON CONFLICT DO NOTHING` so existing admin edits are kept.
+
+### item obtained_from (migration `item_obtained_from`)
+
+The `item_obtained_from` migration adds the enum `ItemSource` (`MINING`,
+`EXPLORATION`) and the column `item.obtained_from ItemSource[]` with an empty
+default. An item can contain both values. The migration fills the column from
+positive weights in `mining_weights` and `exploration_weights`, and adds
+`stone` to exploration with weight 20 when it is missing. Saving a system
+weight list or an item's `obtainedFrom` updates the other side in the same
+transaction.
 
 ### session change
 

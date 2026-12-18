@@ -16,6 +16,8 @@ import {
   PlayerItemChangeSchema,
   type PlayerItemChangeInput,
   PlayerListQuerySchema,
+  PlayerActivityQuerySchema,
+  type PlayerActivityQueryInput,
   type PlayerListQueryInput,
   PlayerUpdateSchema,
   type PlayerUpdateInput,
@@ -51,6 +53,14 @@ export class AdminPlayersController {
   @Get(":id")
   async detail(@Param("id", new ZodValidationPipe(UserIdSchema)) id: string) {
     return this.players.adminDetail(id);
+  }
+
+  @Get(":id/activity")
+  async activity(
+    @Param("id", new ZodValidationPipe(UserIdSchema)) id: string,
+    @Query(new ZodValidationPipe(PlayerActivityQuerySchema)) query: PlayerActivityQueryInput,
+  ) {
+    return this.players.adminActivity(id, query);
   }
 
   @Patch(":id")

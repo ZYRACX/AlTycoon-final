@@ -19,6 +19,7 @@ const ITEM = {
   stackable: true,
   maxStack: 9999,
   isActive: true,
+  obtainedFrom: ["MINING"] as const,
   createdAt: new Date(),
   updatedAt: new Date(),
 };

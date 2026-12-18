@@ -37,6 +37,7 @@ const SCRAP_METAL = {
   stackable: true,
   maxStack: 9999,
   isActive: true,
+  obtainedFrom: ["EXPLORATION"] as const,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -101,6 +102,21 @@ async function catchError(run: () => Promise<unknown>): Promise<unknown> {
 }
 
 describe("ExplorationService.explore", () => {
+  it("asks the database for active items that belong to exploration", async () => {
+    const tx = makeTx();
+    const { service } = makeService(tx);
+
+    await service.explore("p1", NOW, () => 0.1);
+
+    expect(tx.item.findMany).toHaveBeenCalledWith({
+      where: {
+        id: { in: ["scrap_metal", "broken_bulb"] },
+        isActive: true,
+        obtainedFrom: { has: "EXPLORATION" },
+      },
+    });
+  });
+
   it("finds one weighted scrap item, awards XP and starts the exploration cooldown", async () => {
     const tx = makeTx();
     const { service, consume, addItemTx } = makeService(tx);
@@ -138,7 +154,7 @@ describe("ExplorationService.explore", () => {
   });
 
   it("can find a Resource catalog item when it is configured for exploration", async () => {
-    const copperOre = { ...SCRAP_METAL, id: "copper_ore", name: "Copper Ore", category: "RESOURCE" as const };
+    const copperOre = { ...SCRAP_METAL, id: "copper_ore", name: "Copper Ore", category: "RESOURCE" as const, obtainedFrom: ["EXPLORATION"] as const };
     const tx = makeTx({ items: [copperOre] });
     const { service, addItemTx } = makeService(tx);
     const config = service["config"] as unknown as { load: Fn };

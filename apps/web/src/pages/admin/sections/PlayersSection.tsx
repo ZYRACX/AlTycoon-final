@@ -23,6 +23,7 @@ import {
   useAdjustBalance,
   useChangePlayerItems,
   usePlayerDetail,
+  usePlayerActivity,
   usePlayers,
   useUpdatePlayer,
 } from "@/features/admin/hooks/usePlayers";
@@ -204,6 +205,9 @@ export function PlayersSection() {
 
 function PlayerDetailView({ playerId, onBack }: { playerId: string; onBack: () => void }) {
   const detail = usePlayerDetail(playerId);
+  const [activityPage, setActivityPage] = useState(1);
+  const [activityAction, setActivityAction] = useState<"" | "MINING" | "EXPLORATION">("");
+  const activity = usePlayerActivity(playerId, { page: activityPage, pageSize: 25, ...(activityAction ? { action: activityAction } : {}) });
   const canWrite = useCanWrite();
   const isModerator = useIsModeratorOrAbove();
   const items = useItems({ page: 1, pageSize: 100, sortBy: "name", sortDir: "asc" });
@@ -485,20 +489,31 @@ function PlayerDetailView({ playerId, onBack }: { playerId: string; onBack: () =
             )}
           </Panel>
 
-          <Panel title="Recent mining activity">
-            {data.recentMining.length === 0 ? (
-              <EmptyBlock>No mining operations yet.</EmptyBlock>
+          <Panel title="Mining and exploration log" description={`${formatNumber(data.activity.summary.miningActions)} mining · ${formatNumber(data.activity.summary.explorationActions)} exploration · ${formatNumber(data.activity.summary.itemsCollected)} items · ${formatNumber(data.activity.summary.xpEarned)} XP` }>
+            {data.activity.summary.byItem.length ? (
+              <div className="mb-4 flex flex-wrap gap-2">{data.activity.summary.byItem.map((item) => <Badge key={item.itemId}>{item.itemName}: {formatNumber(item.quantity)} ({formatNumber(item.actions)} actions)</Badge>)}</div>
+            ) : null}
+            <div className="mb-3 flex gap-2">
+              <Button size="sm" variant={activityAction === "" ? "default" : "outline"} onClick={() => { setActivityAction(""); setActivityPage(1); }}>All</Button>
+              <Button size="sm" variant={activityAction === "MINING" ? "default" : "outline"} onClick={() => { setActivityAction("MINING"); setActivityPage(1); }}>Mining</Button>
+              <Button size="sm" variant={activityAction === "EXPLORATION" ? "default" : "outline"} onClick={() => { setActivityAction("EXPLORATION"); setActivityPage(1); }}>Exploration</Button>
+            </div>
+            {activity.isLoading ? <LoadingBlock rows={4} /> : activity.isError ? <ErrorBlock message={adminErrorText(activity.error)} onRetry={() => activity.refetch()} /> : !activity.data?.items.length ? (
+              <EmptyBlock>No mining or exploration activity yet.</EmptyBlock>
             ) : (
-              <Table headers={["When", "Resource", "Quantity", "XP"]}>
-                {data.recentMining.map((op) => (
-                  <tr key={op.id}>
-                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{formatDate(op.createdAt)}</td>
-                    <td className="px-3 py-2 font-medium">{op.itemName}</td>
-                    <td className="px-3 py-2 tabular-nums">{op.quantity}</td>
-                    <td className="px-3 py-2 tabular-nums">+{op.xp}</td>
+              <>
+              <Table headers={["When", "Action", "Items found", "XP"]}>
+                {activity.data.items.map((entry) => (
+                  <tr key={entry.id}>
+                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{formatDate(entry.createdAt)}</td>
+                    <td className="px-3 py-2"><Badge>{entry.action}</Badge></td>
+                    <td className="px-3 py-2 font-medium">{entry.items.map((item) => `${item.itemName} ×${formatNumber(item.quantity)}`).join(", ")}</td>
+                    <td className="px-3 py-2 tabular-nums">+{entry.xp}</td>
                   </tr>
                 ))}
               </Table>
+              <div className="mt-3"><Pagination page={activity.data.page} totalPages={activity.data.totalPages} total={activity.data.total} onPage={setActivityPage} /></div>
+              </>
             )}
           </Panel>
 

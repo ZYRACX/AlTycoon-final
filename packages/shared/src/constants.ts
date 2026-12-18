@@ -79,6 +79,11 @@ export const MINING_COOLDOWN_S = 30;
 export const MINING_XP = 10;
 export const XP_PER_LEVEL_BASE = 100;
 export const INVENTORY_CAPACITY = 100;
+export const INVENTORY_CAPACITY_UPGRADES = [
+  { capacityIncrease: 50, moneyCost: 500, itemId: "scrap_metal", itemName: "Scrap Metal", itemQuantity: 25 },
+  { capacityIncrease: 50, moneyCost: 1_500, itemId: "iron_ore", itemName: "Iron Ore", itemQuantity: 25 },
+  { capacityIncrease: 100, moneyCost: 5_000, itemId: "copper_bar", itemName: "Copper Bar", itemQuantity: 20 },
+] as const;
 export const SELL_MULTIPLIER = 1;
 export const DEFAULT_EQUIPMENT_ID = "wooden_pickaxe";
 export const MAX_ITEM_QUANTITY = 1_000_000;
@@ -101,6 +106,8 @@ export const ANALYTICS_DAYS = 14;
 export const MAX_MINING_WEIGHTS = 100;
 
 export const ITEM_CATEGORIES = ["RESOURCE", "MATERIAL", "TOOL", "MISC"] as const;
+// The systems that can give an item to a player. An item can belong to both.
+export const ITEM_SOURCES = ["MINING", "EXPLORATION"] as const;
 export const ITEM_RARITIES = ["COMMON", "UNCOMMON", "RARE", "VERY_RARE", "LEGENDARY"] as const;
 export const TRANSACTION_TYPES = [
   "REGISTRATION",
@@ -143,10 +150,13 @@ export const EXPLORATION_COOLDOWN_S = 60;
 export const EXPLORATION_XP = 10;
 export const EXPLORATION_WEIGHTS_KEY = "exploration_weights";
 export const DEFAULT_EXPLORATION_WEIGHTS: Record<string, number> = {
+  stone: 20,
   scrap_metal: 50,
   shattered_glass: 30,
   broken_bulb: 20,
 };
+// Weight that a system gets when an item is added to it from the Items page.
+export const DEFAULT_SYSTEM_ITEM_WEIGHT = 10;
 
 // Manufacturing: a list of recipes. Each recipe turns one input item into one
 // output item after a set time, with a chance of a byproduct.

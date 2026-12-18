@@ -13,6 +13,7 @@ import {
   type EquipmentView,
   type ExplorationResult,
   type InventoryView,
+  type InventoryUpgradeResult,
   type LeaderboardQueryInput,
   type ManufacturingCollectResult,
   type ManufacturingStatusView,
@@ -142,6 +143,10 @@ export class BotApiClient {
     return this.request<InventoryView>(
       `/bot/players/${encodeURIComponent(discordId)}/inventory`,
     );
+  }
+
+  upgradeInventory(discordId: string): Promise<InventoryUpgradeResult> {
+    return this.request<InventoryUpgradeResult>(`/bot/players/${encodeURIComponent(discordId)}/inventory/upgrade`, { method: "POST" });
   }
 
   sell(discordId: string, input: BotSellInput): Promise<SellResultView> {

@@ -34,6 +34,8 @@ import type {
   MiningStatistics,
   Paginated,
   PlayerDetail,
+  PlayerActivityQuery,
+  PlayerActivityView,
   PlayerItemChangeInput,
   PlayerListQueryInput,
   PlayerSummary,
@@ -104,6 +106,10 @@ export function fetchPlayers(query: PlayerListQueryInput): Promise<Paginated<Pla
 
 export function fetchPlayerDetail(playerId: string): Promise<PlayerDetail> {
   return apiFetch<PlayerDetail>(`/admin/players/${playerId}`);
+}
+
+export function fetchPlayerActivity(playerId: string, query: PlayerActivityQuery): Promise<Paginated<PlayerActivityView>> {
+  return apiFetch<Paginated<PlayerActivityView>>(`/admin/players/${playerId}/activity`, { query: toQuery(query) });
 }
 
 export function updatePlayer(playerId: string, input: PlayerUpdateInput): Promise<PlayerDetail> {

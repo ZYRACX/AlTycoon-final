@@ -3,8 +3,8 @@ import { Pencil, Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import type { ItemCreateInput, ItemListQueryInput, ItemView } from "@tycoon/shared";
-import { ItemCreateSchema } from "@tycoon/shared";
+import type { ItemCreateInput, ItemListQueryInput, ItemSource, ItemView } from "@tycoon/shared";
+import { ITEM_SOURCES, ItemCreateSchema } from "@tycoon/shared";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/field";
 import { SelectField, TextAreaField, ToggleField } from "@/components/admin/form-controls";
@@ -153,7 +153,7 @@ export function ItemsSection() {
         ) : null}
         {items.data && items.data.items.length > 0 ? (
           <>
-            <Table headers={["Item", "Category", "Rarity", "Sell", "Buy", "Stack", "State", ""]}>
+            <Table headers={["Item", "Category", "Rarity", "Obtained from", "Sell", "Buy", "Stack", "State", ""]}>
               {items.data.items.map((item) => (
                 <tr key={item.id}>
                   <td className="px-3 py-2">
@@ -165,6 +165,19 @@ export function ItemsSection() {
                   <td className="px-3 py-2">{titleCase(item.category)}</td>
                   <td className="px-3 py-2">
                     <Badge tone={rarityTone(item.rarity)}>{titleCase(item.rarity)}</Badge>
+                  </td>
+                  <td className="px-3 py-2">
+                    {item.obtainedFrom.length === 0 ? (
+                      <span className="text-xs text-muted-foreground">None</span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1">
+                        {item.obtainedFrom.map((source) => (
+                          <Badge key={source} tone={source === "MINING" ? "info" : "good"}>
+                            {source === "MINING" ? "Mining" : "Exploration"}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
                   </td>
                   <td className="px-3 py-2 tabular-nums">{formatMoney(item.sellPrice)}</td>
                   <td className="px-3 py-2 tabular-nums">{formatMoney(item.buyPrice)}</td>
@@ -274,6 +287,7 @@ function ItemFormModal({ item, onClose }: { item: ItemView | null; onClose: () =
           stackable: item.stackable,
           maxStack: item.maxStack,
           isActive: item.isActive,
+          obtainedFrom: item.obtainedFrom,
         }
       : {
           id: "",
@@ -287,11 +301,20 @@ function ItemFormModal({ item, onClose }: { item: ItemView | null; onClose: () =
           stackable: true,
           maxStack: 9999,
           isActive: true,
+          obtainedFrom: [],
         },
   });
 
   const pending = createItem.isPending || updateItem.isPending;
   const errors = form.formState.errors;
+  const sources = form.watch("obtainedFrom") ?? [];
+
+  function toggleSource(source: ItemSource, checked: boolean) {
+    const next = ITEM_SOURCES.filter((value) =>
+      value === source ? checked : sources.includes(value),
+    );
+    form.setValue("obtainedFrom", next, { shouldDirty: true, shouldValidate: true });
+  }
 
   async function submit(values: ItemCreateInput) {
     try {
@@ -398,6 +421,32 @@ function ItemFormModal({ item, onClose }: { item: ItemView | null; onClose: () =
           error={errors.maxStack?.message}
           {...form.register("maxStack", { valueAsNumber: true })}
         />
+        <div className="flex flex-col gap-2 sm:col-span-2">
+          <span className="text-sm font-medium">Obtained from</span>
+          <div className="flex flex-wrap gap-4">
+            {ITEM_SOURCES.map((source) => (
+              <ToggleField
+                key={source}
+                id={`item-source-${source.toLowerCase()}`}
+                label={source === "MINING" ? "Mining" : "Exploration"}
+                hint={
+                  source === "MINING"
+                    ? "Can be found with /mine."
+                    : "Can be found with /explore."
+                }
+                checked={sources.includes(source)}
+                onChange={(event) => toggleSource(source, event.target.checked)}
+              />
+            ))}
+          </div>
+          {errors.obtainedFrom?.message ? (
+            <p className="text-sm text-destructive">{errors.obtainedFrom.message}</p>
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            An item can belong to both systems. Adding a system gives the item a default weight in
+            that system. Removing it removes its weight there.
+          </p>
+        </div>
         <ToggleField id="item-stackable" label="Stackable" hint="Stacks merge into one inventory row." {...form.register("stackable")} />
         <ToggleField id="item-active" label="Enabled" hint="Disabled items cannot be mined or granted." {...form.register("isActive")} />
       </form>
