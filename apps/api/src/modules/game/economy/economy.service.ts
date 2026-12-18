@@ -1,12 +1,13 @@
 import { Injectable } from "@nestjs/common";
 import type { Prisma, TransactionType } from "@prisma/client";
-import type {
-  BalanceAdjustmentInput,
-  EconomyOverview,
-  EconomyStatistics,
-  Paginated,
-  TransactionListQueryInput,
-  TransactionView,
+import {
+  MAX_MONEY,
+  type BalanceAdjustmentInput,
+  type EconomyOverview,
+  type EconomyStatistics,
+  type Paginated,
+  type TransactionListQueryInput,
+  type TransactionView,
 } from "@tycoon/shared";
 import { AppError } from "../../../common/errors/app-error";
 import { PrismaService } from "../../../prisma/prisma.service";
@@ -28,6 +29,19 @@ export type SellResult = {
   amount: number;
   balanceAfter: number;
 };
+
+// Keeps a computed sale value inside the PostgreSQL Int range and JS safe integers.
+function saleAmount(sellPrice: number, multiplier: number, quantity: number): number {
+  const raw = sellPrice * multiplier * quantity;
+  if (!Number.isFinite(raw) || raw < 0 || raw > MAX_MONEY) {
+    throw new AppError("ACTION_NOT_ALLOWED", "The sale amount is too large.");
+  }
+  const amount = Math.floor(raw);
+  if (!Number.isSafeInteger(amount)) {
+    throw new AppError("ACTION_NOT_ALLOWED", "The sale amount is too large.");
+  }
+  return amount;
+}
 
 @Injectable()
 export class EconomyService {
@@ -56,8 +70,19 @@ export class EconomyService {
     });
     if (!player) throw new AppError("NOT_FOUND", "There is no player with this id.");
 
-    const balanceAfter = player.money + params.amount;
-    if (balanceAfter < 0) throw new AppError("INSUFFICIENT_FUNDS");
+    if (
+      !Number.isInteger(params.amount) ||
+      params.amount < -MAX_MONEY ||
+      params.amount > MAX_MONEY
+    ) {
+      throw new AppError("VALIDATION_FAILED", "The amount is out of range.");
+    }
+    const rawBalance = player.money + params.amount;
+    if (rawBalance < 0) throw new AppError("INSUFFICIENT_FUNDS");
+    if (!Number.isSafeInteger(rawBalance) || rawBalance > MAX_MONEY) {
+      throw new AppError("ACTION_NOT_ALLOWED", "This would make the balance too large.");
+    }
+    const balanceAfter = rawBalance;
 
     await tx.player.update({
       where: { id: params.playerId },
@@ -126,7 +151,7 @@ export class EconomyService {
         throw new AppError("INSUFFICIENT_ITEMS");
       }
 
-      const amount = Math.floor(row.item.sellPrice * settings.sellMultiplier * sellQuantity);
+      const amount = saleAmount(row.item.sellPrice, settings.sellMultiplier, sellQuantity);
       const remaining = row.quantity - sellQuantity;
       if (remaining === 0) {
         await tx.inventory.delete({ where: { id: row.id } });
@@ -177,9 +202,15 @@ export class EconomyService {
         itemId: row.item.id,
         name: row.item.name,
         quantity: row.quantity,
-        amount: Math.floor(row.item.sellPrice * settings.sellMultiplier * row.quantity),
+        amount: saleAmount(row.item.sellPrice, settings.sellMultiplier, row.quantity),
       }));
-      const amount = sold.reduce((sum, line) => sum + line.amount, 0);
+      let amount = 0;
+      for (const line of sold) {
+        if (line.amount > MAX_MONEY - amount) {
+          throw new AppError("ACTION_NOT_ALLOWED", "The sale amount is too large.");
+        }
+        amount += line.amount;
+      }
       const totalQuantity = sold.reduce((sum, line) => sum + line.quantity, 0);
 
       await tx.inventory.deleteMany({
@@ -318,7 +349,7 @@ export class EconomyService {
       this.prisma.$queryRaw<{ date: string; count: number; volume: number }[]>`
         SELECT to_char(date_trunc('day', created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS date,
                COUNT(*)::int AS count,
-               COALESCE(SUM(ABS(amount)), 0)::int AS volume
+               COALESCE(SUM(ABS(amount)), 0)::double precision AS volume
         FROM "transaction"
         WHERE created_at >= ${since}
         GROUP BY 1
@@ -332,7 +363,11 @@ export class EconomyService {
         count: row._count._all,
         total: row._sum.amount ?? 0,
       })),
-      daily: dailyRows,
+      daily: dailyRows.map((row) => ({
+        date: row.date,
+        count: row.count,
+        volume: Number(row.volume),
+      })),
     };
   }
 }

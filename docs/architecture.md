@@ -105,6 +105,16 @@ Unicode fallbacks are used for missing names.
 - Bot routes require the shared `BOT_API_SECRET`; it is not sent to the browser.
 - The Docker web port is bound to `127.0.0.1` by default. Do not expose this
   local Compose configuration directly to the public internet.
+- Auth rate limits and login lockouts are stored in PostgreSQL with atomic
+  updates, so they are shared by all API instances and survive restarts.
+- Express trusts `X-Forwarded-For` only from `TRUST_PROXY` (default `loopback`;
+  Compose uses `loopback, 172.16.0.0/12` for the Nginx container). Nginx
+  overwrites `X-Forwarded-For` with `$remote_addr`, so direct clients cannot
+  spoof their address.
+- Production deployment beyond local Compose: terminate TLS at a trusted
+  reverse proxy, expose only that proxy, set `TRUST_PROXY` to its exact IP or
+  CIDR, keep the API off the public network, and keep bot-to-API traffic on
+  HTTPS or a protected private network.
 
 ## 7. Transactions and state
 

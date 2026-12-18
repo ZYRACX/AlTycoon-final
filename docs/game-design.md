@@ -12,15 +12,19 @@ computes an outcome or writes game data directly.
 - Starting values: money `$100`, level `1`, XP `0`, `Wooden Pickaxe` equipped.
 - The starting money is written as a `REGISTRATION` transaction and counted in
   `totalMoneyEarned`.
-- A restricted (`bannedAt` set) player cannot mine, sell or use the shop.
+- A restricted (`bannedAt` set) player is refused by every bot player route
+  (profile, mine, manufacture, inventory, sell, shop, equipment) with
+  `ACCOUNT_BANNED`.
 - Players are created by `/start` in Discord. The dashboard is administrative
   only and does not create players.
 
 ## 2. Resources and mining
 
 Mining has a configurable cooldown (default 30 seconds). Each `/mine` operation
-picks one active resource by weight, adds it to inventory, awards XP and records
-one `MiningOperation`.
+makes 10 weighted rolls. Each roll picks one active resource by weight and adds
+the equipment-multiplier yield to inventory. The operation awards `miningXp × 10`
+XP, adds 10 to `totalMined`, adds the total yield to `totalItemsCollected`, and
+records one `MiningOperation` per mined item.
 
 | Item ID | Name | Rarity | Default weight | Sell price |
 | --- | --- | --- | ---: | ---: |
@@ -29,20 +33,25 @@ one `MiningOperation`.
 | `copper_ore` | Copper Ore | Uncommon | 15 | $12 |
 | `iron_ore` | Iron Ore | Uncommon | 10 | $25 |
 | `gold_ore` | Gold Ore | Rare | 7 | $80 |
+| `cobalt_ore` | Cobalt Ore | Rare | 5 | $50 |
 | `diamond` | Diamond | Very rare | 3 | $300 |
 
 Weights, cooldown and mining XP are stored in `game_config` and editable in the
 dashboard. Inactive resources are skipped. If no active weighted resource exists,
-the action is refused with `ACTION_NOT_ALLOWED`.
+the action is refused with `ACTION_NOT_ALLOWED`. The seeded `mining_weights` row
+comes from the migrations; the `packages/shared` fallback default uses stone 35
+and cobalt_ore 5 (`docs/constants.md` §9).
 
 ### Yield and equipment multiplier
 
-- `1.0x` gives 1 item.
-- Whole multipliers give that many items (`2.0x` = 2, `3.0x` = 3).
+Each of the 10 rolls applies the equipped pickaxe multiplier:
+
+- `1.0x` gives 1 item per roll.
+- Whole multipliers give that many items per roll (`2.0x` = 2, `3.0x` = 3).
 - A fractional multiplier gives the whole part plus a chance of one extra item
   equal to the fraction (`1.2x` = 1 with a 20% chance of 2).
 - The pickup is atomic: player row lock, cooldown check, capacity check,
-  inventory write, XP/level write, stats and mining log commit together.
+  inventory write, XP/level write, stats and mining logs commit together.
 
 ### Cooldown
 
@@ -110,8 +119,9 @@ decides every reward and chance.
 
 Required XP for the next level is `xpPerLevelBase × currentLevel`
 (default base 100: 100 XP at level 1, 200 XP at level 2, and so on).
-One mining operation gives `miningXp` XP (default 10). Overflow XP carries into
-the next level and a single action can cross several levels.
+One mining operation has 10 rolls and gives `10 × miningXp` XP (default 100).
+Overflow XP carries into the next level and a single action can cross several
+levels.
 
 ## 6. Equipment and shop
 
@@ -188,7 +198,7 @@ change: `startingMoney`, `miningCooldownSeconds`, `miningXp`, `xpPerLevelBase`,
 | Inventory or stack full | `INVENTORY_FULL` |
 | Equipment already owned | `ALREADY_OWNED` |
 | Unknown or disabled recipe | `NOT_FOUND` |
-| Disabled/unsupported action, active job, or job not ready | `ACTION_NOT_ALLOWED` |
+| Disabled/unsupported action, active job, job not ready, no active mineable resource, or item with sell price 0 | `ACTION_NOT_ALLOWED` |
 | Duplicate item/equipment id | `ITEM_EXISTS` |
 
 ## 12. Not in the MVP

@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Patch, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, UseGuards } from "@nestjs/common";
 import {
   ManufacturingConfigUpdateSchema,
   type ManufacturingConfigUpdateInput,
+  UserIdSchema,
 } from "@tycoon/shared";
 import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
 import type { AdminActor } from "../game/game.types";
@@ -28,5 +29,14 @@ export class AdminManufacturingController {
     body: ManufacturingConfigUpdateInput,
   ) {
     return this.manufacturing.updateConfigured(body, admin);
+  }
+
+  @Delete("jobs/:playerId")
+  @Roles("OWNER", "ADMINISTRATOR")
+  async cancelJob(
+    @CurrentAdmin() admin: AdminActor,
+    @Param("playerId", new ZodValidationPipe(UserIdSchema)) playerId: string,
+  ) {
+    return this.manufacturing.cancelByAdmin(playerId, admin);
   }
 }

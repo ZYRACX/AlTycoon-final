@@ -33,7 +33,8 @@ The MVP uses domain service methods rather than a generic `/actions` engine.
 The following game changes use one PostgreSQL transaction per operation:
 
 - Mining locks the player row, checks account/cooldown/resource availability,
-  adds inventory, updates XP/level/stats and records the mining operation.
+  makes ten weighted rolls, adds inventory, updates XP/level/stats and records
+  the mining operations.
 - Selling locks the player row, removes inventory, credits money and writes a
   transaction and player statistics.
 - Starting manufacturing locks the player row, checks for an existing job and

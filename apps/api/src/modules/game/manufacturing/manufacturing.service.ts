@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import type { Item, ManufacturingJob } from "@prisma/client";
 import {
   MANUFACTURING_QUANTITY_MAX,
@@ -13,6 +13,7 @@ import {
 import { AppError } from "../../../common/errors/app-error";
 import { PrismaService } from "../../../prisma/prisma.service";
 import type { AdminActor } from "../game.types";
+import { AuditService } from "../audit.service";
 import { GameConfigService } from "../config/game-config.service";
 import { InventoryService } from "../inventory/inventory.service";
 import { itemView } from "../mappers";
@@ -51,6 +52,7 @@ export class ManufacturingService {
     private readonly prisma: PrismaService,
     private readonly config: GameConfigService,
     private readonly inventory: InventoryService,
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   private async namesFor(ids: string[]): Promise<Record<string, string>> {
@@ -210,6 +212,15 @@ export class ManufacturingService {
       const totalOutput = recipe.outputQuantity * batches;
       const totalSeconds = recipe.durationSeconds * batches;
 
+      // The whole output must fit one stack. Check before consuming inputs.
+      const outputLimit = output.stackable ? output.maxStack : 1;
+      if (totalOutput > outputLimit) {
+        throw new AppError(
+          "VALIDATION_FAILED",
+          `That quantity gives ${totalOutput} ${output.name}, above the stack limit of ${outputLimit}.`,
+        );
+      }
+
       await this.inventory.removeItemTx(tx, playerId, input.id, totalInput);
       const readyAt = new Date(now.getTime() + totalSeconds * 1000);
       const job = await tx.manufacturingJob.create({
@@ -276,8 +287,10 @@ export class ManufacturingService {
         );
       }
 
+      // The job stored its output snapshot. An item disabled after the job
+      // started can still be collected, so an admin disable never strands it.
       const output = await tx.item.findUnique({ where: { id: job.outputItemId } });
-      if (!output || !output.isActive) {
+      if (!output) {
         throw new AppError("ACTION_NOT_ALLOWED", "The product item is not available.");
       }
       await this.inventory.addItemTx(tx, playerId, output, job.outputQuantity, settings.inventoryCapacity);
@@ -292,14 +305,20 @@ export class ManufacturingService {
           }
           if (hits > 0) {
             const quantity = hits * job.byproductQuantity;
-            await this.inventory.addItemTx(
-              tx,
-              playerId,
-              byproductItem,
-              quantity,
-              settings.inventoryCapacity,
-            );
-            byproduct = { item: byproductItem, quantity };
+            // A byproduct that cannot fit is skipped. The main output and job
+            // still collect, so a later capacity or stack change cannot strand it.
+            try {
+              await this.inventory.addItemTx(
+                tx,
+                playerId,
+                byproductItem,
+                quantity,
+                settings.inventoryCapacity,
+              );
+              byproduct = { item: byproductItem, quantity };
+            } catch (error) {
+              if (!(error instanceof AppError) || error.code !== "INVENTORY_FULL") throw error;
+            }
           }
         }
       }
@@ -314,6 +333,45 @@ export class ManufacturingService {
           : null,
         collectedAt: now.toISOString(),
       };
+    });
+  }
+
+  // Administrative recovery for a job that cannot be collected after a
+  // configuration change. The job is removed; the admin can grant a refund.
+  async cancelByAdmin(
+    playerId: string,
+    actor: AdminActor,
+    now: Date = new Date(),
+  ): Promise<{ playerId: string; cancelled: boolean }> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "player" WHERE id = ${playerId}::uuid FOR UPDATE`;
+      const player = await tx.player.findUnique({
+        where: { id: playerId },
+        select: { id: true },
+      });
+      if (!player) throw new AppError("NOT_FOUND", "There is no player with this id.");
+      const job = await tx.manufacturingJob.findUnique({ where: { playerId } });
+      if (!job) throw new AppError("NOT_FOUND", "That player has no manufacturing job.");
+
+      await tx.manufacturingJob.delete({ where: { id: job.id } });
+      if (this.audit) {
+        await this.audit.record(tx, actor, {
+          action: "MANUFACTURING_JOB_CANCEL",
+          targetType: "player",
+          targetId: playerId,
+          metadata: {
+            recipeId: job.recipeId,
+            batches: job.batches,
+            inputItemId: job.inputItemId,
+            inputQuantity: job.inputQuantity,
+            outputItemId: job.outputItemId,
+            outputQuantity: job.outputQuantity,
+          },
+          reason: null,
+        });
+      }
+      await tx.player.update({ where: { id: playerId }, data: { lastActiveAt: now } });
+      return { playerId, cancelled: true };
     });
   }
 }

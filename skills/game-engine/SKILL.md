@@ -5,8 +5,9 @@ description: Change an action type or a rule in the pure TypeScript engine of th
 
 # Skill: game-engine
 
-Read `docs/game-design.md` first. That file is not written yet. Do not invent an
-action type, an item, or a number to fill it.
+Read `docs/game-design.md` first. Do not invent an action type, an item, or a
+number to fill it. The current MVP uses Nest services rather than this pure
+engine; the engine is reserved for the `/actions` design.
 
 ## Rule of the module
 

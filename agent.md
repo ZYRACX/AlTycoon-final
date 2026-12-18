@@ -6,7 +6,7 @@ game. Read this file first. Read `docs/` and `skills/` before you write code.
 > Status: AlTycoon MVP game systems are implemented. Auth, admin dashboard,
 > PostgreSQL game tables and the separate `apps/discord-bot` app exist. The
 > game content is defined in `docs/game-design.md` (resources, mining,
-> inventory, selling, pickaxes, leveling, shop, admin settings).
+> manufacturing, inventory, selling, pickaxes, leveling, shop, admin settings).
 
 ---
 

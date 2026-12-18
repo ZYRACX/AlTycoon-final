@@ -133,17 +133,28 @@ export class AdminService {
     const trimmed = reason?.trim();
     const banReason = trimmed ? trimmed : null;
 
-    await this.prisma.$transaction([
-      this.prisma.user.update({
+    await this.prisma.$transaction(async (tx) => {
+      // Serialize with refresh so a refresh cannot create a session after the
+      // ban revocation. Refresh locks this same user row.
+      await tx.$queryRaw`SELECT id FROM "user" WHERE id = ${userId}::uuid FOR UPDATE`;
+      const locked = await tx.user.findUnique({
+        where: { id: userId },
+        select: { isAdmin: true, bannedAt: true },
+      });
+      if (!locked) throw new AppError("NOT_FOUND", "There is no user with this id.");
+      if (locked.isAdmin) throw new AppError("NOT_ALLOWED", "An admin account cannot be banned.");
+      if (locked.bannedAt) return;
+
+      await tx.user.update({
         where: { id: userId },
         data: { bannedAt: now, banReason },
-      }),
+      });
       // Every open session stops at once. A new login is refused while banned.
-      this.prisma.session.updateMany({
+      await tx.session.updateMany({
         where: { userId, revokedAt: null },
         data: { revokedAt: now },
-      }),
-      this.prisma.moderationLog.create({
+      });
+      await tx.moderationLog.create({
         data: {
           adminId,
           adminUsername,
@@ -151,8 +162,8 @@ export class AdminService {
           action: "BAN",
           reason: banReason,
         },
-      }),
-    ]);
+      });
+    });
 
     return this.detail(userId);
   }

@@ -7,7 +7,8 @@ before the API; see `docs/README.md`.
 
 This file describes the Prisma schema and migration history. Current player
 gameplay is stored in the AlTycoon game tables added by migration
-`20261215072131_game_foundation`.
+`20261215072131_game_foundation` and later game migrations (`manufacturing_system`,
+`manufacturing_recipes`, `add_cobalt_ore`).
 ## 1. Storage rules
 
 These rules apply to every table, now and later.
@@ -154,6 +155,20 @@ and `batches`, adds the `copper_bar` item, and converts `manufacturing_config`
 to `{ "recipes": [...] }` with `pure_iron`, `pure_copper` and `pure_gold`
 (keeping old Iron Ore values in `pure_iron`).
 
+### cobalt_ore (migration `add_cobalt_ore`)
+
+The `add_cobalt_ore` migration adds the active Resource item `cobalt_ore`
+(Cobalt Ore, RARE, sell 50, buy 100, emoji `cobalt_ore`, max stack 9999) and
+adds `cobalt_ore: 5` to `mining_weights` when that key is missing. Existing
+weights are kept, so a database seeded by `game_foundation` (stone 40) ends
+with stone 40 and cobalt_ore 5 after this migration.
+
+### session change
+
+Migration `20261210082234_session_started_at` adds `session.started_at`
+(`timestamptz`, default now). Refresh carries the first login time over, so a
+session chain stops at `SESSION_ABSOLUTE_TTL_S`.
+
 ### user change
 
 `user.admin_role enum AdminRole null` was added. `user.is_admin` remains the gate;
@@ -161,10 +176,9 @@ a row with `is_admin = true` and no role is treated as `OWNER`.
 
 ### Seed data
 
-The migrations insert the starter resources/materials (including `copper_bar`),
- the five pickaxes and
-the default `game_config` rows with `ON CONFLICT DO NOTHING`, so existing admin
-edits and data are preserved.
+The migrations insert the starter resources/materials (including `copper_bar`
+and `cobalt_ore`), the five pickaxes and the default `game_config` rows with
+`ON CONFLICT DO NOTHING`, so existing admin edits and data are preserved.
 
 ## 4. Migration rules
 

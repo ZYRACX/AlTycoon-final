@@ -89,6 +89,9 @@ export const ITEM_DESCRIPTION_MAX = 500;
 export const ITEM_EMOJI_NAME_MAX = 64;
 export const ITEM_MAX_STACK_MAX = 1_000_000;
 export const ITEM_PRICE_MAX = 1_000_000_000;
+// PostgreSQL Int column maximum. Balances, transaction amounts and sale totals
+// must stay inside this limit.
+export const MAX_MONEY = 2_147_483_647;
 export const EQUIPMENT_MULTIPLIER_MIN = 0.1;
 export const EQUIPMENT_MULTIPLIER_MAX = 100;
 export const EQUIPMENT_LEVEL_MAX = 10_000;
@@ -120,6 +123,7 @@ export const AUDIT_ACTIONS = [
   "EQUIPMENT_DISABLE",
   "CONFIG_UPDATE",
   "ADMIN_ACCOUNT_CHANGE",
+  "MANUFACTURING_JOB_CANCEL",
 ] as const;
 
 export const GAME_SETTING_KEYS = {

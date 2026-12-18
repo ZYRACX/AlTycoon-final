@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { JwtModule } from "@nestjs/jwt";
+import { AuthThrottleService } from "../../common/auth-throttle.service";
 import { AuthController } from "./auth.controller";
 import { AuthRateLimitGuard } from "./auth-rate-limit.guard";
 import { AuthService } from "./auth.service";
@@ -12,7 +13,14 @@ import { TokenService } from "./token.service";
 @Module({
   imports: [JwtModule.register({})],
   controllers: [AuthController],
-  providers: [AuthService, TokenService, JwtAuthGuard, AuthRateLimitGuard, CleanupService],
+  providers: [
+    AuthService,
+    AuthThrottleService,
+    TokenService,
+    JwtAuthGuard,
+    AuthRateLimitGuard,
+    CleanupService,
+  ],
   exports: [AuthService, TokenService, JwtAuthGuard],
 })
 export class AuthModule {}

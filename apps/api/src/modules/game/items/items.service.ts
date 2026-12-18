@@ -97,6 +97,21 @@ export class ItemsService {
     const before = await this.prisma.item.findUnique({ where: { id } });
     if (!before) throw new AppError("NOT_FOUND", "There is no item with this id.");
 
+    if (input.maxStack !== undefined || input.stackable !== undefined) {
+      const nextStackable = input.stackable ?? before.stackable;
+      const nextLimit = nextStackable ? (input.maxStack ?? before.maxStack) : 1;
+      const activeJob = await this.prisma.manufacturingJob.findFirst({
+        where: { outputItemId: id, outputQuantity: { gt: nextLimit } },
+        select: { outputQuantity: true },
+      });
+      if (activeJob) {
+        throw new AppError(
+          "VALIDATION_FAILED",
+          `This item is the output of a running job with quantity ${activeJob.outputQuantity}, above the new stack limit of ${nextLimit}.`,
+        );
+      }
+    }
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.item.update({ where: { id }, data: input });
       await this.audit.record(tx, actor, {

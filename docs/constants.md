@@ -12,9 +12,6 @@ Game values that are editable live in `game_config` with defaults in
 The values in this section belong to the reserved `/state`, `/actions` and
 `/events` design. That generic action flow is not implemented in the current MVP.
 
-
-
-
 | Name                   | Value      | Meaning                                |
 | ---------------------- | ---------- | -------------------------------------- |
 | `STATE_REVISION_START` | `0`        | revision of a new state                |
@@ -48,13 +45,14 @@ The values in this section belong to the reserved `/state`, `/actions` and
 | `DISPLAY_NAME_MIN`    | `2`       |                             |
 | `DISPLAY_NAME_MAX`    | `24`      |                             |
 | `GUEST_TTL_DAYS`      | `30`      | guest cleanup age           |
-| `SCRYPT_PARAMS`       | `N=131072, r=8, p=1, keyLen=64, maxmem=256 MiB` | password hash settings. The OWASP minimum for scrypt |
+| `SCRYPT_PARAMS`       | `N=131072, r=8, p=1, keyLen=64, saltBytes=16, maxmem=256 MiB` | password hash settings. The OWASP minimum for scrypt |
 | `AUTH_RATE_PER_MIN`   | `10`      | auth calls per minute, per address |
 | `LOGIN_MAX_FAILURES`  | `10`      | failed logins before a lock |
 | `LOGIN_LOCKOUT_S`     | `900`     | how long the lock holds     |
 | `SESSION_ABSOLUTE_TTL_S` | `2_592_000` | 30 days. A refresh cannot pass this |
 | `SESSION_RETENTION_DAYS` | `30`    | how long an ended session row stays |
 | `CLEANUP_INTERVAL_MS` | `3_600_000` | cleanup job period        |
+| `REFRESH_COOKIE_NAME` | `refresh_token` | name of the httpOnly refresh cookie |
 
 Password rules (`RegisterSchema`): at least `PASSWORD_MIN` characters, not the
 same as the username, not in the common-password list, and not one character
@@ -70,6 +68,10 @@ Admin panel (`docs/api.md` §12):
 | `ADMIN_SEARCH_LIMIT`  | `20`  | rows per search                  |
 | `ADMIN_SESSION_LIST`  | `20`  | logins and bans shown per user   |
 | `BAN_REASON_MAX`      | `200` | longest ban reason               |
+| `ADMIN_REASON_MAX`    | `500` | longest admin action reason      |
+| `ADMIN_PLAYER_QUERY_MAX` | `64` | longest player/list search text |
+| `AUDIT_LOG_PAGE_SIZE` | `25`  | default audit log page size      |
+| `AUDIT_METADATA_MAX_BYTES` | `4000` | largest audit metadata payload |
 
 ## 4. Database and jobs
 
@@ -85,6 +87,7 @@ Admin panel (`docs/api.md` §12):
 
 | Name                        | Value   | Meaning                          |
 | --------------------------- | ------- | -------------------------------- |
+| `SOCKET_CLOSE_UNAUTHENTICATED` | `4401` | intended close code after a failed handshake; the server sends `error` then disconnects |
 | `SOCKET_RECONNECT_TRIES`    | `5`     | client reconnect attempts        |
 | `SOCKET_RECONNECT_DELAY_MS` | `1_000` | first delay, doubles to 10 s cap |
 | `SOCKET_PING_MS`            | `25_000`| client liveness ping             |
@@ -118,6 +121,7 @@ Api (`apps/api/.env`):
 | `JWT_ACCESS_SECRET`   | 32+ random bytes                 | secret  |
 | `JWT_REFRESH_SECRET`  | 32+ random bytes                 | secret  |
 | `CORS_ORIGIN`         | `http://127.0.0.1:5173`          |         |
+| `TRUST_PROXY`         | `loopback`                       | Express trust-proxy value; only these proxies may set `X-Forwarded-For`. Compose uses `loopback, 172.16.0.0/12` |
 | `LOG_LEVEL`           | `debug`                          |         |
 | `BOT_API_SECRET`      | 32+ random bytes; empty = bot routes off | secret |
 
@@ -134,7 +138,7 @@ Web (`apps/web/.env`):
 
 | Variable           | Example                 | Notes                     |
 | ------------------ | ----------------------- | ------------------------- |
-| `VITE_API_URL`     | unset by default; browser uses same origin | public, do not put secrets |
+| `VITE_API_URL`     | unset by default; the example file sets `http://127.0.0.1:3000`. Unset uses the browser origin | public, do not put secrets |
 | `VITE_SOCKET_PATH` | `/socket.io`            |                           |
 
 ## 8. Error codes
@@ -144,11 +148,11 @@ Web (`apps/web/.env`):
 | `VALIDATION_FAILED`  | 400  | zod parse error                     |
 | `UNKNOWN_ACTION`     | 400  | action `type` is not in the design  |
 | `BAD_JSON`           | 400  | body is not JSON                    |
-| `UNAUTHENTICATED`    | 401  | no token                            |
+| `UNAUTHENTICATED`    | 401  | no token or wrong credentials        |
 | `TOKEN_EXPIRED`      | 401  | expired access token                |
 | `NOT_ALLOWED`        | 403  | user may not do this                |
 | `NOT_FOUND`          | 404  | missing record                      |
-| `USERNAME_TAKEN`     | 409  | the username is already in use      |
+| `USERNAME_TAKEN`     | 409  | defined; registration now answers `401 UNAUTHENTICATED` |
 | `ACCOUNT_BANNED`     | 403  | the account is banned, no login     |
 | `STALE_REVISION`     | 409  | `expectedRevision` is not current   |
 | `ACTION_NOT_ALLOWED` | 409  | rules reject the action now         |
@@ -169,7 +173,7 @@ Web (`apps/web/.env`):
 | --- | --- | --- |
 | `STARTING_MONEY` / `STARTING_LEVEL` / `STARTING_XP` | `100` / `1` / `0` | new player defaults |
 | `MINING_COOLDOWN_S` | `30` | default mining cooldown |
-| `MINING_XP` | `10` | default XP per mining operation |
+| `MINING_XP` | `10` | default XP per mining roll; one operation has 10 rolls |
 | `XP_PER_LEVEL_BASE` | `100` | required XP = base × current level |
 | `INVENTORY_CAPACITY` | `100` | default total units |
 | `SELL_MULTIPLIER` | `1` | default item selling multiplier |
@@ -179,18 +183,40 @@ Web (`apps/web/.env`):
 | `ANALYTICS_DAYS` | `14` | dashboard trend window |
 | `DISCORD_EMOJI_CACHE_TTL_MS` | `300000` | application emoji cache TTL |
 | `DISCORD_ERROR_LIMIT` | `20` | recent Discord errors kept in memory |
+| `DISCORD_SELL_AUTOCOMPLETE_LIMIT` | `25` | most autocomplete choices returned |
 | `DISCORD_STATUS_HEARTBEAT_MS` | `30000` | bot status report and refresh-request interval |
 | `DISCORD_STATUS_STALE_MS` | `90000` | no report for this long = bot shown as disconnected |
 | `DISCORD_COMMANDS` | `start`, `profile`, `mine`, `manufacture`, `inventory`, `sell`, `shop`, `leaderboard`, `status` | slash commands shown on the admin page |
 | `ADMIN_ROLES` | `OWNER`, `ADMINISTRATOR`, `MODERATOR`, `VIEWER` | admin roles |
 | `GAME_SETTING_KEYS` | `starting_money`, `mining_cooldown_seconds`, `mining_xp`, `xp_per_level_base`, `inventory_capacity`, `sell_multiplier`, `shop_enabled` | config keys |
-| `DEFAULT_MINING_WEIGHTS` | stone 40, coal 25, copper_ore 15, iron_ore 10, gold_ore 7, diamond 3 | default reward weights |
+| `GAME_SETTING_DEFAULTS` | values from `STARTING_MONEY` .. `SELL_MULTIPLIER`, `shopEnabled: true` | fallback settings when a `game_config` row is missing |
+| `MINING_WEIGHTS_KEY` | `mining_weights` | `game_config` key for mining weights |
+| `DEFAULT_MINING_WEIGHTS` | stone 35, coal 25, copper_ore 15, iron_ore 10, cobalt_ore 5, gold_ore 7, diamond 3 | fallback reward weights in `packages/shared` |
 | `MANUFACTURING_CONFIG_KEY` | `manufacturing_config` | `game_config` key for manufacturing |
 | `MANUFACTURING_DEFAULT_RECIPES` | `pure_iron` (60 s, 25% coal), `pure_copper` (90 s, 20% coal), `pure_gold` (120 s, 10% coal) | default manufacturing recipes |
 | `MANUFACTURING_RECIPES_MAX` | `50` | most recipes in the config |
 | `MANUFACTURING_RECIPE_ID_MAX` | `32` | longest recipe id |
+| `MANUFACTURING_DURATION_S_MIN` | `1` | shortest accepted manufacturing duration |
 | `MANUFACTURING_DURATION_S_MAX` | `86400` | longest accepted manufacturing duration |
 | `MANUFACTURING_QUANTITY_MAX` | `1000` | largest accepted batch quantity |
+| `MAX_ITEM_QUANTITY` | `1000000` | largest item quantity in admin and sell inputs |
+| `ITEM_ID_MIN` / `ITEM_ID_MAX` | `2` / `32` | item and equipment id length |
+| `ITEM_NAME_MAX` | `80` | item and equipment name length |
+| `ITEM_DESCRIPTION_MAX` | `500` | item and equipment description length |
+| `ITEM_EMOJI_NAME_MAX` | `64` | emoji name length |
+| `ITEM_MAX_STACK_MAX` | `1000000` | largest configured stack |
+| `ITEM_PRICE_MAX` | `1000000000` | largest item price and admin balance amount |
+| `MAX_MONEY` | `2147483647` | PostgreSQL Int maximum for balances, transactions and sale totals |
+| `EQUIPMENT_MULTIPLIER_MIN` / `EQUIPMENT_MULTIPLIER_MAX` | `0.1` / `100` | pickaxe multiplier range |
+| `EQUIPMENT_LEVEL_MAX` | `10000` | largest required level |
+| `MAX_MINING_WEIGHTS` | `100` | most resource weights in the mining config |
+| `ITEM_CATEGORIES` | `RESOURCE`, `MATERIAL`, `TOOL`, `MISC` | item categories |
+| `ITEM_RARITIES` | `COMMON`, `UNCOMMON`, `RARE`, `VERY_RARE`, `LEGENDARY` | item rarities |
+| `TRANSACTION_TYPES` | `REGISTRATION`, `SELL`, `PURCHASE`, `ADMIN_ADJUSTMENT` | transaction types |
+| `AUDIT_ACTIONS` | `BALANCE_ADJUSTMENT`, `ITEM_GRANT`, `ITEM_REMOVE`, `ITEM_CREATE`, `ITEM_UPDATE`, `ITEM_DISABLE`, `PLAYER_RESTRICT`, `PLAYER_UNRESTRICT`, `PLAYER_UPDATE`, `EQUIPMENT_CREATE`, `EQUIPMENT_UPDATE`, `EQUIPMENT_DISABLE`, `CONFIG_UPDATE`, `ADMIN_ACCOUNT_CHANGE`, `MANUFACTURING_JOB_CANCEL` | audit log actions |
+| `ITEM_EMOJIS` | mapping from `stone`, `coal`, `copper_ore`, `cobalt_ore`, `iron_ore`, `gold_ore`, `diamond`, `iron_bar`, `copper_bar`, `gold_bar` to emoji names | game item to emoji name |
+| `EQUIPMENT_EMOJIS` | mapping from the five pickaxe ids to emoji names | equipment to emoji name |
+| `FALLBACK_EMOJIS` | Unicode fallback for every name in `ITEM_EMOJIS` and `EQUIPMENT_EMOJIS` | plain emoji when a custom emoji is missing |
 
 ## 10. Naming conventions
 
@@ -200,7 +226,3 @@ Web (`apps/web/.env`):
 - Socket events: `resource:action`, lower camel after the colon.
 - React components: `PascalCase` files. Hooks: `useThing.ts`.
 - Zod schemas: `ThingSchema`. Types: `Thing`.
-
-
-
-

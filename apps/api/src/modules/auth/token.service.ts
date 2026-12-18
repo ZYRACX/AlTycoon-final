@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
+import type { Prisma } from "@prisma/client";
 import { ACCESS_TOKEN_TTL_S, REFRESH_TOKEN_TTL_S } from "@tycoon/shared";
 import { AppError } from "../../common/errors/app-error";
 import { PrismaService } from "../../prisma/prisma.service";
@@ -44,11 +45,13 @@ export class TokenService {
 
   // `startedAt` is the time of the first login of this session chain. A refresh
   // carries it over, so a session cannot be renewed forever
-  // (SECURITY_BUGS_REPORT.md M1).
+  // (SECURITY_BUGS_REPORT.md M1). A caller can pass its transaction client so
+  // the old session revoke and the new session row commit together.
   async createSession(
     userId: string,
     isGuest: boolean,
     startedAt: Date = new Date(),
+    client: Pick<Prisma.TransactionClient, "session"> | PrismaService = this.prisma,
   ): Promise<{ refreshToken: string }> {
     const id = randomUUID();
     const refreshToken = await this.jwt.signAsync(
@@ -56,7 +59,7 @@ export class TokenService {
       { secret: this.secret("JWT_REFRESH_SECRET"), expiresIn: REFRESH_TOKEN_TTL_S },
     );
     const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_S * 1000);
-    await this.prisma.session.create({
+    await client.session.create({
       data: { id, userId, tokenHash: this.hashToken(refreshToken), expiresAt, startedAt },
     });
     return { refreshToken };

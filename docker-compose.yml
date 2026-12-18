@@ -40,6 +40,8 @@ services:
       NODE_ENV: development
       API_HOST: 0.0.0.0
       API_PORT: 3000
+      # Only the reverse proxy in the Compose network may set the client IP.
+      TRUST_PROXY: "${TRUST_PROXY:-loopback, 172.16.0.0/12}"
       DATABASE_URL: postgresql://${POSTGRES_USER:-altycoon}:${POSTGRES_PASSWORD}@altycoon-db:5432/${POSTGRES_DB:-altycoon}?schema=public&connection_limit=5&pool_timeout=10
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env.docker}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set JWT_REFRESH_SECRET in .env.docker}

@@ -27,7 +27,8 @@ function makePrisma(parts: {
   updateUser?: Fn;
   updateSessions?: Fn;
 }) {
-  return {
+  const prisma: Record<string, unknown> = {
+    $queryRaw: jest.fn(async () => []),
     user: {
       findMany: parts.findMany ?? jest.fn(async () => []),
       findUnique: parts.findUser ?? jest.fn(async () => TARGET_ROW),
@@ -44,8 +45,12 @@ function makePrisma(parts: {
       findMany: parts.findModeration ?? jest.fn(async () => []),
       create: parts.createModeration ?? jest.fn(async () => ({})),
     },
-    $transaction: jest.fn(async (operations: Promise<unknown>[]) => Promise.all(operations)),
   };
+  prisma.$transaction = jest.fn(async (arg: unknown) => {
+    if (typeof arg === "function") return (arg as (tx: unknown) => Promise<unknown>)(prisma);
+    return Promise.all(arg as Promise<unknown>[]);
+  });
+  return prisma;
 }
 
 function makeService(prisma: Record<string, unknown>) {

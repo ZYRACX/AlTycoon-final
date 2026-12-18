@@ -26,9 +26,9 @@ directly except its own controller and gateway.
 - One method = one service call.
 - Parse input with a zod schema from `@tycoon/shared`. Use a small
   `ZodValidationPipe` in `common/`. Do not write `if (!body.x) throw`.
-- Guard with `@UseGuards(JwtAuthGuard)`. There are no roles in version 1. A
-  route that works on the caller's own data takes the user id from the token,
-  never from the body.
+- Guard with `@UseGuards(JwtAuthGuard)` for user routes. Admin routes use
+  `AdminGuard` and `AdminRoleGuard` with `@Roles(...)`. A route that works on
+  the caller's own data takes the user id from the token, never from the body.
 - Return a plain object with `camelCase` keys. Never return a Prisma model with
   `password_hash` or `token_hash` in it, or a column the game design marks as
   hidden. Use a `toView()` mapper.
@@ -40,7 +40,7 @@ directly except its own controller and gateway.
 - Throw `AppError` from `common/errors.ts` with a code from
   `docs/constants.md`. The global filter turns it into `{ code, message }`.
 - A write opens one transaction with the shape in `docs/backend-database.md`
-  §4. No other write pattern.
+  §3. No other write pattern.
 - The action service returns the new view; the gateway emits it after commit.
 - Log at `debug` for an applied action, `warn` for a rejected one, `error` for an
   exception. Never log a token, a password, or a hidden value.

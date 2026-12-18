@@ -18,6 +18,7 @@ import {
   type MiningConfigView,
   type SettingsUpdateInput,
 } from "@tycoon/shared";
+import { AppError } from "../../../common/errors/app-error";
 import { PrismaService } from "../../../prisma/prisma.service";
 import { AuditService } from "../audit.service";
 import type { AdminActor } from "../game.types";
@@ -205,6 +206,19 @@ export class GameConfigService {
   }
 
   async updateSettings(input: SettingsUpdateInput, actor: AdminActor): Promise<GameSettingsView> {
+    if (input.inventoryCapacity !== undefined) {
+      const activeJob = await this.prisma.manufacturingJob.findFirst({
+        where: { outputQuantity: { gt: input.inventoryCapacity } },
+        orderBy: { outputQuantity: "desc" },
+        select: { outputQuantity: true },
+      });
+      if (activeJob) {
+        throw new AppError(
+          "VALIDATION_FAILED",
+          `Inventory capacity cannot go below a running manufacturing output of ${activeJob.outputQuantity}.`,
+        );
+      }
+    }
     const entries: { key: string; value: unknown }[] = [];
     if (input.startingMoney !== undefined) {
       entries.push({ key: GAME_SETTING_KEYS.startingMoney, value: input.startingMoney });

@@ -54,6 +54,7 @@ enum AuditAction {
   EQUIPMENT_DISABLE
   CONFIG_UPDATE
   ADMIN_ACCOUNT_CHANGE
+  MANUFACTURING_JOB_CANCEL
 }
 
 enum CooldownAction {
@@ -101,6 +102,27 @@ model Session {
 
   @@index([userId])
   @@map("session")
+}
+
+// Shared fixed-window auth rate limit counters. One row per caller key.
+model RateLimitBucket {
+  key     String   @id @db.VarChar(200)
+  count   Int
+  resetAt DateTime @map("reset_at") @db.Timestamptz
+
+  @@index([resetAt])
+  @@map("rate_limit_bucket")
+}
+
+// Shared failed-login lockouts. One row per normalized username.
+model AuthFailureLockout {
+  key         String   @id @db.VarChar(200)
+  failures    Int      @default(0)
+  lockedUntil DateTime @map("locked_until") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([lockedUntil])
+  @@map("auth_failure_lockout")
 }
 
 model ActionLog {

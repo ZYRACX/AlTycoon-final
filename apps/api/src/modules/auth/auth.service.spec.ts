@@ -39,8 +39,10 @@ function makePrisma(parts: {
   findSession?: Fn;
   createSession?: Fn;
   updateSession?: Fn;
+  updateSessions?: Fn;
 }) {
-  return {
+  const prisma: Record<string, unknown> = {
+    $queryRaw: jest.fn(async () => []),
     user: {
       findUnique: parts.findUser ?? jest.fn(async () => null),
       create: parts.createUser ?? jest.fn(async () => REGISTERED),
@@ -50,8 +52,14 @@ function makePrisma(parts: {
       create: parts.createSession ?? jest.fn(async () => ({})),
       findUnique: parts.findSession ?? jest.fn(async () => null),
       update: parts.updateSession ?? jest.fn(async () => ({})),
+      updateMany: parts.updateSessions ?? jest.fn(async () => ({ count: 1 })),
     },
   };
+  prisma.$transaction = jest.fn(async (arg: unknown) => {
+    if (typeof arg === "function") return (arg as (tx: unknown) => Promise<unknown>)(prisma);
+    return Promise.all(arg as Promise<unknown>[]);
+  });
+  return prisma;
 }
 
 async function catchError(run: () => Promise<unknown>): Promise<unknown> {
@@ -242,31 +250,79 @@ describe("AuthService.login", () => {
 });
 
 describe("AuthService.refresh", () => {
-  it("revokes the old session and starts a new one", async () => {
-    const updateSession = jest.fn(async () => ({}));
+  it("conditionally revokes the old session and starts a new one in one transaction", async () => {
+    const updateSessions = jest.fn(async () => ({ count: 1 }));
+    const prisma = makePrisma({
+      findSession: jest.fn(async () => ({
+        id: "s-1",
+        userId: "user-1",
+        revokedAt: null,
+        startedAt: new Date(Date.now() - 60_000),
+        expiresAt: new Date(Date.now() + 60_000),
+        user: REGISTERED,
+      })),
+      updateSessions,
+    });
+    const { service, tokens } = makeService(prisma);
+
+    const result = await service.refresh("old-refresh-token");
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(updateSessions).toHaveBeenCalledTimes(1);
+    const calls = updateSessions.mock.calls as unknown as [
+      { where: { id: string; revokedAt: null; expiresAt: unknown }; data: { revokedAt: Date } },
+    ][];
+    const call = calls[0]?.[0];
+    expect(call?.where.id).toBe("s-1");
+    expect(call?.where.revokedAt).toBeNull();
+    expect(call?.where.expiresAt).toBeDefined();
+    expect(call?.data.revokedAt).toBeInstanceOf(Date);
+    expect(result.refreshToken).toBe("refresh-token");
+    expect(tokens.createSession).toHaveBeenCalledWith(
+      "user-1",
+      false,
+      expect.any(Date),
+      expect.anything(),
+    );
+  });
+
+  it("rejects a concurrent refresh that loses the consume race", async () => {
     const { service } = makeService(
       makePrisma({
         findSession: jest.fn(async () => ({
           id: "s-1",
+          userId: "user-1",
           revokedAt: null,
           startedAt: new Date(Date.now() - 60_000),
           expiresAt: new Date(Date.now() + 60_000),
           user: REGISTERED,
         })),
-        updateSession,
+        updateSessions: jest.fn(async () => ({ count: 0 })),
       }),
     );
 
-    const result = await service.refresh("old-refresh-token");
+    const error = await catchError(() => service.refresh("old-refresh-token"));
 
-    expect(updateSession).toHaveBeenCalledTimes(1);
-    const calls = updateSession.mock.calls as unknown as [
-      { where: { id: string }; data: { revokedAt: Date } },
-    ][];
-    const call = calls[0]?.[0];
-    expect(call?.where.id).toBe("s-1");
-    expect(call?.data.revokedAt).toBeInstanceOf(Date);
-    expect(result.refreshToken).toBe("refresh-token");
+    expect((error as AppError).code).toBe("UNAUTHENTICATED");
+  });
+
+  it("rejects a banned account during refresh", async () => {
+    const { service } = makeService(
+      makePrisma({
+        findSession: jest.fn(async () => ({
+          id: "s-1",
+          userId: "user-1",
+          revokedAt: null,
+          startedAt: new Date(Date.now() - 60_000),
+          expiresAt: new Date(Date.now() + 60_000),
+          user: { ...REGISTERED, bannedAt: new Date() },
+        })),
+      }),
+    );
+
+    const error = await catchError(() => service.refresh("old-refresh-token"));
+
+    expect((error as AppError).code).toBe("ACCOUNT_BANNED");
   });
 
   it("rejects a missing cookie", async () => {
@@ -282,6 +338,7 @@ describe("AuthService.refresh", () => {
       makePrisma({
         findSession: jest.fn(async () => ({
           id: "s-1",
+          userId: "user-1",
           revokedAt: new Date(),
           startedAt: new Date(),
           expiresAt: new Date(Date.now() + 60_000),
@@ -296,25 +353,26 @@ describe("AuthService.refresh", () => {
   });
 
   it("rejects a session that is older than the absolute lifetime", async () => {
-    const updateSession = jest.fn(async () => ({}));
+    const updateSessions = jest.fn(async () => ({ count: 1 }));
     const { service } = makeService(
       makePrisma({
         findSession: jest.fn(async () => ({
           id: "s-1",
+          userId: "user-1",
           revokedAt: null,
           // 31 days old: SESSION_ABSOLUTE_TTL_S is 30 days.
           startedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000),
           expiresAt: new Date(Date.now() + 60_000),
           user: REGISTERED,
         })),
-        updateSession,
+        updateSessions,
       }),
     );
 
     const error = await catchError(() => service.refresh("old-refresh-token"));
 
     expect((error as AppError).code).toBe("UNAUTHENTICATED");
-    expect(updateSession).toHaveBeenCalledTimes(1);
+    expect(updateSessions).toHaveBeenCalledTimes(1);
   });
 
   it("rejects an expired session", async () => {
@@ -322,6 +380,7 @@ describe("AuthService.refresh", () => {
       makePrisma({
         findSession: jest.fn(async () => ({
           id: "s-1",
+          userId: "user-1",
           revokedAt: null,
           startedAt: new Date(),
           expiresAt: new Date(Date.now() - 1_000),

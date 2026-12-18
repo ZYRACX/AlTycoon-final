@@ -8,6 +8,14 @@ import { AppModule } from "./app.module";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { apiSecurity } from "./common/security";
 
+function parseTrustProxy(value: string | undefined): boolean | number | string {
+  const raw = value?.trim();
+  if (!raw || raw.toLowerCase() === "false") return false;
+  if (raw.toLowerCase() === "true") return true;
+  if (/^\d+$/.test(raw)) return Number(raw);
+  return raw;
+}
+
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
@@ -16,6 +24,14 @@ async function bootstrap(): Promise<void> {
 
   // Do not tell the world which server runs here (SECURITY_BUGS_REPORT.md M5).
   app.disable("x-powered-by");
+
+  // Trust X-Forwarded-For only from the configured proxy list. The Nginx
+  // container sets TRUST_PROXY to the Docker private range and overwrites the
+  // header, so a direct client cannot spoof its address.
+  const trustProxy = parseTrustProxy(config.get<string>("TRUST_PROXY"));
+  if (trustProxy !== false) {
+    app.set("trust proxy", trustProxy);
+  }
 
   app.setGlobalPrefix(API_PREFIX.replace(/^\//, ""));
   app.useBodyParser("json", { limit: JSON_BODY_LIMIT });

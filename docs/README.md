@@ -1,5 +1,8 @@
 # AlTycoon docs and setup
 
+Player wiki: `../wiki/README.md` — simple player guide for items, pickaxes, and
+game basics.
+
 Read in this order:
 
 1. `../agent.md` — stack, layout and work rules.
@@ -127,7 +130,7 @@ Unicode fallbacks in `packages/shared/src/constants.ts`. To upload custom
 emojis, use the Discord Developer Portal and these names:
 
 ```text
-stone, coal, copper_ore, iron_ore, gold_ore, diamond, iron_bar, copper_bar, gold_bar,
+stone, coal, copper_ore, cobalt_ore, iron_ore, gold_ore, diamond, iron_bar, copper_bar, gold_bar,
 wooden_pickaxe, stone_pickaxe, iron_pickaxe, gold_pickaxe, diamond_pickaxe
 ```
 

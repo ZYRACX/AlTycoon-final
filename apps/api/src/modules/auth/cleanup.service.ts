@@ -2,13 +2,15 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@ne
 import {
   CLEANUP_INTERVAL_MS,
   GUEST_TTL_DAYS,
+  LOGIN_LOCKOUT_S,
   SESSION_RETENTION_DAYS,
 } from "@tycoon/shared";
 import { PrismaService } from "../../prisma/prisma.service";
 
 // Deletes the rows that nothing needs any more (SECURITY_BUGS_REPORT.md L1 and M8):
 // - a guest with no session in the last day and no young row,
-// - a session that ended more than SESSION_RETENTION_DAYS ago.
+// - a session that ended more than SESSION_RETENTION_DAYS ago,
+// - expired auth rate-limit buckets and old failure-lockout rows.
 //
 // One api instance runs this. A restart only delays the next run.
 @Injectable()
@@ -39,6 +41,7 @@ export class CleanupService implements OnModuleInit, OnModuleDestroy {
     const sessionCutoff = new Date(
       now.getTime() - SESSION_RETENTION_DAYS * 24 * 60 * 60 * 1000,
     );
+    const lockoutCutoff = new Date(now.getTime() - LOGIN_LOCKOUT_S * 1000);
 
     const sessions = await this.prisma.session.deleteMany({
       where: { expiresAt: { lt: sessionCutoff } },
@@ -51,6 +54,20 @@ export class CleanupService implements OnModuleInit, OnModuleDestroy {
         sessions: { none: { createdAt: { gte: guestCutoff } } },
       },
     });
+
+    // Optional access keeps simple unit-test mocks valid.
+    const db = this.prisma as unknown as {
+      rateLimitBucket?: { deleteMany: (args: unknown) => Promise<{ count: number }> };
+      authFailureLockout?: { deleteMany: (args: unknown) => Promise<{ count: number }> };
+    };
+    if (db.rateLimitBucket) {
+      await db.rateLimitBucket.deleteMany({ where: { resetAt: { lte: now } } });
+    }
+    if (db.authFailureLockout) {
+      await db.authFailureLockout.deleteMany({
+        where: { lockedUntil: { lte: lockoutCutoff }, updatedAt: { lte: lockoutCutoff } },
+      });
+    }
 
     if (sessions.count > 0 || guests.count > 0) {
       this.logger.log(`cleanup: ${guests.count} guests, ${sessions.count} sessions`);

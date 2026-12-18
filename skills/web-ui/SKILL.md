@@ -53,7 +53,7 @@ Applies to `apps/web`. Read `agent.md` and `docs/architecture.md` first.
 - Apply a `state:patch` or `state:full` event by writing to the `["state"]`
   query cache (`queryClient.setQueryData`), not to local state.
 - Show a reconnect banner when the socket is disconnected. Do not block input.
-- Full rules: `docs/client-server.md` §7.
+- Full rules: `docs/client-server.md` §4 and `docs/api.md` §7.
 
 ## Accessibility
 

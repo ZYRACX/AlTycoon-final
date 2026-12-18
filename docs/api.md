@@ -58,16 +58,13 @@ Body: `{ "username": "string", "password": "string" }`
 Result `201`: Auth result.
 
 The username has `USERNAME_MIN` to `USERNAME_MAX` characters: small letters,
-digits and `_`. It is unique. A taken username answers `409 USERNAME_TAKEN`.
-The display name starts as the username.
+digits and `_`. It is unique. A taken username answers `401 UNAUTHENTICATED`
+with the same message as a wrong login, so a caller cannot probe which names
+exist. The display name starts as the username.
 
 The password has `PASSWORD_MIN` to `PASSWORD_MAX` characters. It must not be the
 username, it must not be in the common-password list, and it must not be one
 character again and again. A rule break answers `400 VALIDATION_FAILED`.
-
-`409 USERNAME_TAKEN` does tell a caller that a name exists. This is on purpose:
-the sign-up form needs the answer. The `/auth/*` limit below makes a name scan
-slow. See `SECURITY_BUGS_REPORT.md` M4.
 
 ### POST `/auth/login`
 
@@ -79,8 +76,9 @@ A wrong username and a wrong password give the same answer:
 
 After `LOGIN_MAX_FAILURES` failed logins for one username, that username is
 locked for `LOGIN_LOCKOUT_S` and the answer is `429 RATE_LIMITED` with a
-`Retry-After` header. A right password clears the count. The counter is in the
-api process, so a restart clears it.
+`Retry-After` header. A right password clears the count. Counters and locks are
+stored in PostgreSQL with atomic updates, so they are shared by all API
+instances and survive restarts.
 
 ### POST `/auth/refresh`
 
@@ -93,15 +91,15 @@ Result `204`. Revokes the session row and clears the cookie.
 
 ### GET `/auth/me`
 
-Result `200`: `{ "user": { "id", "username", "displayName", "isGuest" } }`
+Result `200`: `{ "user": { "id", "username", "displayName", "isGuest", "isAdmin" } }`
 
-`username` is `null` for a guest.
+`username` is `null` for a guest. `isAdmin` is the database flag; see §12.
 
 ### Auth result shape
 
 ```json
 {
-  "user": { "id": "uuid", "username": "ann", "displayName": "ann", "isGuest": false },
+  "user": { "id": "uuid", "username": "ann", "displayName": "ann", "isGuest": false, "isAdmin": false },
   "accessToken": "jwt",
   "expiresIn": 900
 }
@@ -242,26 +240,26 @@ Handshake rules:
   socket.io version does not let the server pick the close code number, so the
   client must read the `error` event. The web client treats a server close as
   "sign in again".
-- A good token joins the room `user:<id>`.
-- On success it emits `ready` with `{ userId, latestSeq }`.
+- A good token joins the room `user:<id>`. The current build does not send a
+  `ready` event.
 
 Client → server:
 
-| Event         | Payload                       | Purpose                       |
-| ------------- | ----------------------------- | ----------------------------- |
-| `state:sync`  | `{ sinceSeq }`                | Ask for missed events         |
-| `ping:client` | `{}`                          | Liveness, every 25 s          |
+| Event         | Payload                       | Purpose                       | State            |
+| ------------- | ----------------------------- | ----------------------------- | ---------------- |
+| `state:sync`  | `{ sinceSeq }`                | Ask for missed events         | Not implemented  |
+| `ping:client` | `{}`                          | Liveness, every 25 s          | Not implemented  |
 
 Server → client:
 
-| Event          | Payload                                     |
-| -------------- | ------------------------------------------- |
-| `ready`        | `{ userId, latestSeq }`                     |
-| `state:patch`  | `{ revision, seq, events, state }`           |
-| `state:full`   | `{ revision, seq, state }`                   |
-| `error`        | `{ code, message }`                         |
+| Event          | Payload                                     | State                          |
+| -------------- | ------------------------------------------- | ------------------------------ |
+| `ready`        | `{ userId, latestSeq }`                     | Not implemented                |
+| `state:patch`  | `{ revision, seq, events, state }`           | Not implemented                |
+| `state:full`   | `{ revision, seq, state }`                   | Not implemented                |
+| `error`        | `{ code, message }`                         | Implemented on handshake failure |
 
-Rules:
+Rules (reserved design; not implemented yet):
 - Every push carries `revision` and `seq`. The client applies a push only if
   `revision` is exactly its own revision + 1. Otherwise it resyncs.
 - `state:sync` is answered with one `state:patch` when the gap is small enough to
@@ -304,12 +302,12 @@ applies the first one it gets and ignores the second.
 | ------ | ----------------------------------------------------------- |
 | 400    | `VALIDATION_FAILED`, `UNKNOWN_ACTION`, `BAD_JSON`            |
 | 401    | `UNAUTHENTICATED`, `TOKEN_EXPIRED`                           |
-| 403    | `NOT_ALLOWED`                                                |
+| 403    | `NOT_ALLOWED`, `ACCOUNT_BANNED`                              |
 | 404    | `NOT_FOUND`                                                  |
-| 409    | `STALE_REVISION`, `ACTION_NOT_ALLOWED`                       |
-| 429    | `RATE_LIMITED`                                               |
+| 409    | `USERNAME_TAKEN` (defined, no longer emitted), `STALE_REVISION`, `ACTION_NOT_ALLOWED`, `ITEM_EXISTS`, `INSUFFICIENT_FUNDS`, `INSUFFICIENT_ITEMS`, `INVENTORY_FULL`, `ALREADY_OWNED` |
+| 429    | `RATE_LIMITED`, `COOLDOWN_ACTIVE`                            |
 | 500    | `INTERNAL`                                                   |
-| 503    | `UNAVAILABLE`                                                |
+| 503    | `UNAVAILABLE`, `DISCORD_UNAVAILABLE`                         |
 
 Exact list and their meanings: `docs/constants.md` §8.
 
@@ -317,8 +315,8 @@ Exact list and their meanings: `docs/constants.md` §8.
 
 | Route group   | Limit                            | State |
 | ------------- | -------------------------------- | ----- |
-| `/auth/*`     | `AUTH_RATE_PER_MIN` per minute per IP | built |
-| one username  | `LOGIN_MAX_FAILURES`, then locked `LOGIN_LOCKOUT_S` | built |
+| `/auth/*`     | `AUTH_RATE_PER_MIN` per minute per IP | built; shared PostgreSQL store |
+| one username  | `LOGIN_MAX_FAILURES`, then locked `LOGIN_LOCKOUT_S` | built; shared PostgreSQL store |
 | `/actions`, `/state`, `/events` | Planned limits only; these routes are reserved and do not exist | N/A |
 | Socket connect | No connection limiter is implemented | Not built |
 
@@ -351,7 +349,7 @@ The api checks the role on every write route; read routes allow all four roles.
 | Role | Rights |
 | --- | --- |
 | OWNER | Full access |
-| ADMINISTRATOR | Players, items, inventory, economy, mining, equipment, settings |
+| ADMINISTRATOR | Players, items, inventory, economy, mining, manufacturing, equipment, settings, Discord emoji refresh |
 | MODERATOR | Inspect players and restrict/unrestrict a player |
 | VIEWER | Read-only |
 
@@ -425,7 +423,8 @@ Result `200`:
 ```
 
 - `sessions` is the login history of the user, newest first, at most
-  `ADMIN_SESSION_LIST` rows. A session row is made at each login.
+  `ADMIN_SESSION_LIST` rows. A session row is made at each login and each
+  refresh.
 - `actionCount` counts legacy rows in `action_log`. Current Discord gameplay
   uses game service operations and does not write this action log.
 - `moderation` is the ban history of this user.
@@ -478,7 +477,7 @@ Role column. Responses use the shared types in `packages/shared/src/types`.
 | --- | --- | --- | --- |
 | GET | `/admin/players` | any | `query`, `level`, `registeredFrom`, `registeredTo`, `sortBy` (`balance`,`xp`,`level`,`createdAt`,`lastActiveAt`), `sortDir`, `page`, `pageSize` |
 | GET | `/admin/players/:id` | any | profile, inventory, equipment, last 25 transactions, last 10 mining ops |
-| PATCH | `/admin/players/:id` | OWNER, ADMINISTRATOR, MODERATOR | `{ username?, displayName?, banned?, reason? }`; a restriction needs a reason |
+| PATCH | `/admin/players/:id` | OWNER, ADMINISTRATOR, MODERATOR | `{ username?, displayName?, banned?, reason? }`; MODERATOR may change only `banned`/`reason`; a restriction needs a reason |
 | GET | `/admin/players/:id/inventory` | any | `InventoryView` |
 | GET | `/admin/players/:id/transactions` | any | paginated `TransactionView` |
 | POST | `/admin/players/:id/balance-adjustments` | OWNER, ADMINISTRATOR | `{ amount (non-zero int), reason }` |
@@ -520,6 +519,7 @@ Role column. Responses use the shared types in `packages/shared/src/types`.
 | GET | `/admin/mining/statistics` | any | total operations, distribution, recent operations |
 | GET | `/admin/manufacturing/config` | any | current `ManufacturingConfigView` with the recipe list |
 | PATCH | `/admin/manufacturing/config` | OWNER, ADMINISTRATOR | `{ recipes: [{ id, inputItemId, outputItemId, inputQuantity, outputQuantity, durationSeconds, byproductItemId, byproductChancePercent, byproductQuantity, isActive }], reason? }` (replaces the recipe list) |
+| DELETE | `/admin/manufacturing/jobs/:playerId` | OWNER, ADMINISTRATOR | cancel a player's running job to recover a job that cannot be collected; writes a `MANUFACTURING_JOB_CANCEL` audit row |
 | GET | `/admin/equipment` | any | `{ equipment: EquipmentView[] }` |
 | GET | `/admin/equipment/:id` | any | one equipment |
 | POST | `/admin/equipment` | OWNER, ADMINISTRATOR | create |
@@ -541,7 +541,7 @@ Role column. Responses use the shared types in `packages/shared/src/types`.
 Every administrative change to money, inventory, items, equipment, player
 restriction or configuration writes an `audit_log` row in the same transaction
 (`administratorId`, `adminUsername`, `action`, `targetType`, `targetId`,
-`metadata`, `reason`, `createdAt`). New error codes from §9 also appear here:
+`metadata`, `reason`, `createdAt`). Game error codes in §9 also apply here:
 `ITEM_EXISTS`, `INSUFFICIENT_FUNDS`, `INSUFFICIENT_ITEMS`, `INVENTORY_FULL`,
 `ALREADY_OWNED`, `COOLDOWN_ACTIVE`, `DISCORD_UNAVAILABLE`.
 
@@ -560,7 +560,7 @@ other caller and validate all input with shared zod schemas.
 | POST | `/bot/players/:discordId/mine` | — | one mining operation |
 | GET | `/bot/players/:discordId/manufacturing` | — | `ManufacturingStatusView`: recipe list with item names and the player's job, if one exists |
 | POST | `/bot/players/:discordId/manufacturing/start` | `{ recipeId, quantity? }` | consume the total input and start one job for `quantity` batches; `ManufacturingStatusView` |
-| POST | `/bot/players/:discordId/manufacturing/collect` | — | collect a ready job; `ManufacturingCollectResult` with `output` item/quantity and `byproduct` item/quantity or `null` (byproduct is rolled once per batch) |
+| POST | `/bot/players/:discordId/manufacturing/collect` | — | collect a ready job; `ManufacturingCollectResult` with `output` item/quantity and `byproduct` item/quantity or `null` (byproduct is rolled once per batch; a byproduct that does not fit is skipped) |
 | GET | `/bot/players/:discordId/inventory` | — | inventory and capacity |
 | POST | `/bot/players/:discordId/sell` | `{ itemId?, quantity? }` | sell one item stack, or all items when `itemId` is omitted |
 | GET | `/bot/shop` | — | `{ enabled, equipment }` |
