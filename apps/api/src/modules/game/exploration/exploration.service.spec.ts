@@ -74,6 +74,7 @@ function makeService(
 ) {
   const prisma = {
     $transaction: jest.fn(async (fn: (client: unknown) => Promise<unknown>) => fn(tx)),
+    item: { findMany: jest.fn(async () => []) },
   };
   const config = {
     load: jest.fn(async () => ({
@@ -170,8 +171,28 @@ describe("ExplorationService.explore", () => {
     expect(result.items[0]?.quantity).toBe(5);
     expect(result.items[1]?.item.id).toBe("broken_bulb");
     expect(result.items[1]?.quantity).toBe(5);
+    expect(addItemTx).toHaveBeenCalledTimes(2);
     expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", SCRAP_METAL, 5, 100);
     expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", BROKEN_BULB, 5, 100);
+    expect(tx.playerActivityLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        playerId: "p1",
+        action: "EXPLORATION",
+        xp: 100,
+        items: [
+          { itemId: "scrap_metal", itemName: "Scrap Metal", emojiName: "scrap_metal", quantity: 5 },
+          { itemId: "broken_bulb", itemName: "Broken Bulb", emojiName: "broken_bulb", quantity: 5 },
+        ],
+      }),
+    });
+  });
+
+  it("returns the total exploration XP in the admin config", async () => {
+    const { service } = makeService(makeTx());
+
+    const config = await service.getConfig();
+
+    expect(config.explorationXp).toBe(100);
   });
 
   it("can find a Resource catalog item when it is configured for exploration", async () => {

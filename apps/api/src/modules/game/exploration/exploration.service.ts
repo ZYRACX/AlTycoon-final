@@ -74,11 +74,8 @@ export class ExplorationService {
       const found = new Map<string, { item: Item; quantity: number }>();
       let quantity = 0;
       for (let roll = 0; roll < EXPLORATION_ROLLS; roll += 1) {
-        const chosenId = pickWeighted(entries, rng);
-        const item = activeMap.get(chosenId);
-        if (!item) {
-          throw new AppError("ACTION_NOT_ALLOWED", "No active item is configured for exploration.");
-        }
+        // pickWeighted only returns keys from entries, and every entry is in activeMap.
+        const item = activeMap.get(pickWeighted(entries, rng))!;
         quantity += 1;
         const current = found.get(item.id);
         found.set(item.id, { item, quantity: (current?.quantity ?? 0) + 1 });
@@ -144,7 +141,7 @@ export class ExplorationService {
     const { explorationWeights } = await this.config.load();
     return {
       cooldownSeconds: EXPLORATION_COOLDOWN_S,
-      explorationXp: EXPLORATION_XP,
+      explorationXp: EXPLORATION_XP * EXPLORATION_ROLLS,
       weights: explorationWeights,
       items,
     };

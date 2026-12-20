@@ -518,7 +518,7 @@ Role column. Responses use the shared types in `packages/shared/src/types`.
 | GET | `/admin/mining/config` | any | cooldown, mining XP, weights, full item catalog list with `obtainedFrom` |
 | PATCH | `/admin/mining/config` | OWNER, ADMINISTRATOR | `{ cooldownSeconds?, miningXp?, weights?, reason? }`; weights above zero add `MINING` to the item, missing items lose it |
 | GET | `/admin/mining/statistics` | any | total operations, distribution, recent operations |
-| GET | `/admin/exploration/config` | any | cooldown, exploration XP, weights, full item catalog list with `obtainedFrom` |
+| GET | `/admin/exploration/config` | any | cooldown, exploration XP (total per action), weights, full item catalog list with `obtainedFrom` |
 | PATCH | `/admin/exploration/config` | OWNER, ADMINISTRATOR | `{ weights?, reason? }`; weights above zero add `EXPLORATION` to the item, missing items lose it |
 | GET | `/admin/manufacturing/config` | any | current `ManufacturingConfigView` with the recipe list |
 | PATCH | `/admin/manufacturing/config` | OWNER, ADMINISTRATOR | `{ recipes: [{ id, inputItemId, outputItemId, inputQuantity, outputQuantity, durationSeconds, byproductItemId, byproductChancePercent, byproductQuantity, isActive }], reason? }` (replaces the recipe list) |
