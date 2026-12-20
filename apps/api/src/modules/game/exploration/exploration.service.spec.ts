@@ -63,6 +63,7 @@ function makeTx(overrides: { player?: unknown; items?: unknown[] } = {}) {
     },
     item: { findMany: jest.fn(async () => items) },
     playerStats: { upsert: jest.fn(async () => ({})) },
+    playerActivityLog: { create: jest.fn(async () => ({})) },
   };
 }
 
@@ -117,29 +118,30 @@ describe("ExplorationService.explore", () => {
     });
   });
 
-  it("finds one weighted scrap item, awards XP and starts the exploration cooldown", async () => {
+  it("makes ten weighted scrap rolls, awards XP and starts the exploration cooldown", async () => {
     const tx = makeTx();
     const { service, consume, addItemTx } = makeService(tx);
 
     const result = await service.explore("p1", NOW, () => 0.1);
 
     expect(consume).toHaveBeenCalledWith(expect.anything(), "p1", "EXPLORATION", NOW, 60);
-    expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", SCRAP_METAL, 1, 100);
+    expect(addItemTx).toHaveBeenCalledTimes(1);
+    expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", SCRAP_METAL, 10, 100);
     expect(result).toEqual(
       expect.objectContaining({
-        item: expect.objectContaining({ id: "scrap_metal", sellPrice: 8 }),
-        quantity: 1,
-        xpGained: 10,
-        xp: 10,
-        level: 1,
-        leveledUp: false,
+        items: [{ item: expect.objectContaining({ id: "scrap_metal", sellPrice: 8 }), quantity: 10 }],
+        quantity: 10,
+        xpGained: 100,
+        xp: 0,
+        level: 2,
+        leveledUp: true,
         cooldownExpiresAt: "2026-12-18T10:01:00.000Z",
       }),
     );
     expect(tx.playerStats.upsert).toHaveBeenCalledWith({
       where: { playerId: "p1" },
-      create: { playerId: "p1", totalItemsCollected: 1 },
-      update: { totalItemsCollected: { increment: 1 } },
+      create: { playerId: "p1", totalItemsCollected: 10 },
+      update: { totalItemsCollected: { increment: 10 } },
     });
   });
 
@@ -149,8 +151,27 @@ describe("ExplorationService.explore", () => {
 
     const result = await service.explore("p1", NOW, () => 0.9);
 
-    expect(result.item.id).toBe("broken_bulb");
-    expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", BROKEN_BULB, 1, 100);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]?.item.id).toBe("broken_bulb");
+    expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", BROKEN_BULB, 10, 100);
+  });
+
+  it("mixes items across the ten rolls", async () => {
+    const tx = makeTx();
+    const { service, addItemTx } = makeService(tx);
+    let call = 0;
+    const rng = () => (call++ % 2 === 0 ? 0.1 : 0.9);
+
+    const result = await service.explore("p1", NOW, rng);
+
+    expect(result.quantity).toBe(10);
+    expect(result.items).toHaveLength(2);
+    expect(result.items[0]?.item.id).toBe("scrap_metal");
+    expect(result.items[0]?.quantity).toBe(5);
+    expect(result.items[1]?.item.id).toBe("broken_bulb");
+    expect(result.items[1]?.quantity).toBe(5);
+    expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", SCRAP_METAL, 5, 100);
+    expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", BROKEN_BULB, 5, 100);
   });
 
   it("can find a Resource catalog item when it is configured for exploration", async () => {
@@ -165,8 +186,8 @@ describe("ExplorationService.explore", () => {
 
     const result = await service.explore("p1", NOW, () => 0.1);
 
-    expect(result.item.id).toBe("copper_ore");
-    expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", copperOre, 1, 100);
+    expect(result.items[0]?.item.id).toBe("copper_ore");
+    expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", copperOre, 10, 100);
   });
 
   it("refuses a banned player before the cooldown", async () => {

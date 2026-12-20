@@ -37,7 +37,7 @@ The following game changes use one PostgreSQL transaction per operation:
   the mining operations and one `player_activity_log` row with item snapshots
   and XP earned.
 - Exploration locks the player row, checks account/cooldown/resource
-  availability, adds its weighted reward, updates XP/level/stats and writes one
+  availability, makes ten weighted rolls, adds the rewards, updates XP/level/stats and writes one
   `player_activity_log` row atomically.
 - Selling locks the player row, removes inventory, credits money and writes a
   transaction and player statistics.

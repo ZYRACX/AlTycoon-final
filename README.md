@@ -75,7 +75,7 @@ The bot registers these slash commands and supports the corresponding `!` prefix
 | `/start` | Create or open a player account |
 | `/profile` | View money, level, XP, pickaxe, and mining totals |
 | `/mine` | Mine resources (10 reward rolls per successful action) |
-| `/explore` | Find an exploration item |
+| `/explore` | Explore for materials (10 reward rolls per successful action) |
 | `/manufacture` | View recipes, start a job, or collect a completed job |
 | `/inventory` | View items and current capacity |
 | `/upgrade` | Buy the next inventory capacity upgrade using money and materials |

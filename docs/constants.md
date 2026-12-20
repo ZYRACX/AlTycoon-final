@@ -193,7 +193,8 @@ Web (`apps/web/.env`):
 | `GAME_SETTING_DEFAULTS` | values from `STARTING_MONEY` .. `SELL_MULTIPLIER`, `shopEnabled: true` | fallback settings when a `game_config` row is missing |
 | `MINING_WEIGHTS_KEY` | `mining_weights` | `game_config` key for mining weights |
 | `EXPLORATION_COOLDOWN_S` | `60` | default exploration cooldown |
-| `EXPLORATION_XP` | `10` | XP per exploration |
+| `EXPLORATION_XP` | `10` | XP per exploration roll; one exploration has 10 rolls |
+| `EXPLORATION_ROLLS` | `10` | weighted rolls per exploration |
 | `EXPLORATION_WEIGHTS_KEY` | `exploration_weights` | `game_config` key for exploration weights |
 | `DEFAULT_EXPLORATION_WEIGHTS` | stone 20, scrap_metal 50, shattered_glass 30, broken_bulb 20 | initial exploration weights when no saved list exists |
 | `DEFAULT_SYSTEM_ITEM_WEIGHT` | `10` | weight an item gets when a system is added to its `obtainedFrom` |

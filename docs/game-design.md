@@ -75,8 +75,8 @@ its independently configured item list. It is not mining: the pickaxe multiplier
 apply. Exploration has a cooldown of `EXPLORATION_COOLDOWN_S` (default 60
 seconds) on the per-player `EXPLORATION` cooldown row.
 
-Each exploration makes one weighted roll on the active exploration items and
-adds 1 unit to inventory. The weights are stored in `game_config` under
+Each exploration makes 10 weighted rolls on the active exploration items. Each
+roll picks one item by weight and adds 1 unit to inventory. The weights are stored in `game_config` under
 `exploration_weights` and fall back to `DEFAULT_EXPLORATION_WEIGHTS` only before
 an admin has saved an exploration list. Admins can include any catalog item or
 remove it by setting its weight to 0. The mining and exploration lists are
@@ -93,7 +93,7 @@ Stone is the one default item that belongs to both systems. Gold Ore and the
 other mining resources belong only to mining. Scrap items belong only to
 exploration.
 
-The exploration gives `EXPLORATION_XP` (10) XP, adds 1 to
+The exploration gives `EXPLORATION_XP × 10` (100) XP, adds the total yield to
 `totalItemsCollected`, and does not change `totalMined`. The operation is
 atomic: player row lock, banned check, cooldown check, inventory write,
 XP/level write and stats commit together. A failed exploration (for example a

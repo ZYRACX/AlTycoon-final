@@ -145,9 +145,10 @@ export const GAME_SETTING_KEYS = {
 
 export const MINING_WEIGHTS_KEY = "mining_weights";
 
-// Exploration: one weighted roll for a scrap item, with its own cooldown.
+// Exploration: 10 weighted rolls for scrap items, with its own cooldown.
 export const EXPLORATION_COOLDOWN_S = 60;
 export const EXPLORATION_XP = 10;
+export const EXPLORATION_ROLLS = 10;
 export const EXPLORATION_WEIGHTS_KEY = "exploration_weights";
 export const DEFAULT_EXPLORATION_WEIGHTS: Record<string, number> = {
   stone: 20,

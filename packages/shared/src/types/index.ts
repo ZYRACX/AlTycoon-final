@@ -315,7 +315,7 @@ export type MiningResult = {
 };
 
 export type ExplorationResult = {
-  item: ItemView;
+  items: Array<{ item: ItemView; quantity: number }>;
   quantity: number;
   xpGained: number;
   xp: number;

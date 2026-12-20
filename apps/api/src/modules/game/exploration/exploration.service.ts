@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type { Item } from "@prisma/client";
 import {
   EXPLORATION_COOLDOWN_S,
+  EXPLORATION_ROLLS,
   EXPLORATION_XP,
   type ExplorationConfigUpdateInput,
   type ExplorationConfigView,
@@ -28,8 +29,8 @@ export class ExplorationService {
     private readonly leveling: LevelingService,
   ) {}
 
-  // One exploration in one transaction. Lock, banned check, cooldown, scrap
-  // roll, inventory, XP and stats commit together or not at all.
+  // One exploration in one transaction. Lock, banned check, cooldown, 10 scrap
+  // rolls, inventory, XP and stats commit together or not at all.
   async explore(
     playerId: string,
     now: Date = new Date(),
@@ -70,16 +71,24 @@ export class ExplorationService {
         EXPLORATION_COOLDOWN_S,
       );
 
-      const chosenId = pickWeighted(entries, rng);
-      const item = activeMap.get(chosenId);
-      if (!item) {
-        throw new AppError("ACTION_NOT_ALLOWED", "No active item is configured for exploration.");
+      const found = new Map<string, { item: Item; quantity: number }>();
+      let quantity = 0;
+      for (let roll = 0; roll < EXPLORATION_ROLLS; roll += 1) {
+        const chosenId = pickWeighted(entries, rng);
+        const item = activeMap.get(chosenId);
+        if (!item) {
+          throw new AppError("ACTION_NOT_ALLOWED", "No active item is configured for exploration.");
+        }
+        quantity += 1;
+        const current = found.get(item.id);
+        found.set(item.id, { item, quantity: (current?.quantity ?? 0) + 1 });
       }
 
-      const quantity = 1;
-      await this.inventory.addItemTx(tx, playerId, item, quantity, settings.inventoryCapacity);
+      for (const { item, quantity: itemQuantity } of found.values()) {
+        await this.inventory.addItemTx(tx, playerId, item, itemQuantity, settings.inventoryCapacity);
+      }
 
-      const xpGained = EXPLORATION_XP;
+      const xpGained = EXPLORATION_XP * EXPLORATION_ROLLS;
       const progressed = this.leveling.applyXp(
         player.level,
         player.xp,
@@ -108,12 +117,17 @@ export class ExplorationService {
           action: "EXPLORATION",
           xp: xpGained,
           createdAt: now,
-          items: [{ itemId: item.id, itemName: item.name, emojiName: item.emojiName, quantity }],
+          items: [...found.values()].map(({ item, quantity: itemQuantity }) => ({
+            itemId: item.id,
+            itemName: item.name,
+            emojiName: item.emojiName,
+            quantity: itemQuantity,
+          })),
         },
       });
 
       return {
-        item: itemView(item),
+        items: [...found.values()].map(({ item, quantity: itemQuantity }) => ({ item: itemView(item), quantity: itemQuantity })),
         quantity,
         xpGained,
         xp: progressed.xp,

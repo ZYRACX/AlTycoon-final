@@ -184,7 +184,9 @@ async function main(): Promise<void> {
         content,
         ...(ephemeral ? { flags: MessageFlags.Ephemeral } : {}),
       };
-      if (interaction.deferred || interaction.replied) {
+      if (interaction.deferred && !interaction.replied) {
+        await interaction.editReply({ content });
+      } else if (interaction.replied) {
         await interaction.followUp(payload);
       } else {
         await interaction.reply(payload);
@@ -283,6 +285,13 @@ async function main(): Promise<void> {
   }
 
   async function handleCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+    // Acknowledge before making any API request; Discord expires unacknowledged
+    // interactions after a few seconds.
+    await interaction.deferReply({
+      ...(interaction.commandName === "status" || interaction.commandName === "shop"
+        ? { flags: MessageFlags.Ephemeral }
+        : {}),
+    });
     const name = interaction.commandName;
     const identity = discordIdentity(interaction);
 
@@ -292,14 +301,14 @@ async function main(): Promise<void> {
       const description = created
         ? `Your account is ready. You start with **$${profile.money}**, a **Wooden Pickaxe** and a full energy bar for mining. Use \`/mine\` to find your first ore.`
         : `You already have an account. Balance: **$${profile.money}**, level **${profile.level}**. Use \`/mine\` to keep going.`;
-      await interaction.reply({ embeds: [{ title, description, color: 0x2dd4bf }] });
+      await interaction.editReply({ embeds: [{ title, description, color: 0x2dd4bf }] });
       return;
     }
 
     if (name === "status") {
       const health = await collectHealth();
       const lines = healthLines(health);
-      await interaction.reply({
+      await interaction.editReply({
         embeds: [
           {
             title: lines.allOk ? "AlTycoon status · all systems work" : "AlTycoon status · a check failed",
@@ -313,14 +322,13 @@ async function main(): Promise<void> {
             ],
           },
         ],
-        flags: MessageFlags.Ephemeral,
       });
       return;
     }
 
     if (name === "profile") {
       const profile = await api.getProfile(identity.discordId);
-      await interaction.reply({ embeds: [profileEmbed(profile)] });
+      await interaction.editReply({ embeds: [profileEmbed(profile)] });
       return;
     }
 
@@ -332,7 +340,7 @@ async function main(): Promise<void> {
       const drops = result.items
         .map(({ item, quantity }) => `${emoji.format(item.emojiName)} **${quantity}x ${item.name}**`)
         .join("\n");
-      await interaction.reply({
+      await interaction.editReply({
         embeds: [
           {
             title: "Mining results · 10 rolls",
@@ -349,11 +357,14 @@ async function main(): Promise<void> {
       const levelLine = result.leveledUp
         ? `\n**Level up!** You are now level **${result.level}**.`
         : "";
-      await interaction.reply({
+      const drops = result.items
+        .map(({ item, quantity }) => `${emoji.format(item.emojiName)} **${quantity}x ${item.name}** (sells for $${item.sellPrice})`)
+        .join("\n");
+      await interaction.editReply({
         embeds: [
           {
-            title: "Exploration results",
-            description: `Found ${emoji.format(result.item.emojiName)} **${result.quantity}x ${result.item.name}** (sells for $${result.item.sellPrice}).\n\n+**${result.xpGained} XP** · ${result.xp}/${result.xpToNext} XP${levelLine}\nNext explore: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`,
+            title: "Exploration results · 10 rolls",
+            description: `${drops}\n\n+**${result.xpGained} XP** · ${result.xp}/${result.xpToNext} XP${levelLine}\nNext explore: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`,
             color: 0x2dd4bf,
           },
         ],
@@ -367,7 +378,7 @@ async function main(): Promise<void> {
         const recipeArg = interaction.options.getString("recipe")?.trim();
         const quantity = interaction.options.getInteger("quantity") ?? 1;
         if (!recipeArg) {
-          await interaction.reply({
+          await interaction.editReply({
             embeds: [
               {
                 title: "Manufacturing recipes",
@@ -380,9 +391,8 @@ async function main(): Promise<void> {
         }
         const recipe = findRecipe(current.config.recipes, recipeArg);
         if (!recipe) {
-          await interaction.reply({
+          await interaction.editReply({
             content: `I could not find the recipe **${recipeArg}**.\n${recipeListText(current.config.recipes)}`,
-            flags: MessageFlags.Ephemeral,
           });
           return;
         }
@@ -391,7 +401,7 @@ async function main(): Promise<void> {
           quantity,
         });
         const job = started.job;
-        await interaction.reply({
+        await interaction.editReply({
           embeds: [
             {
               title: "Manufacturing started",
@@ -409,7 +419,7 @@ async function main(): Promise<void> {
         const byproductLine = result.byproduct
           ? `\nByproduct: ${emoji.format(result.byproduct.item.emojiName)} **${result.byproduct.quantity}x ${result.byproduct.item.name}**`
           : "\nNo byproduct this time.";
-        await interaction.reply({
+        await interaction.editReply({
           embeds: [
             {
               title: "Manufacturing collected",
@@ -421,7 +431,7 @@ async function main(): Promise<void> {
         return;
       }
       const job = current.job;
-      await interaction.reply({
+      await interaction.editReply({
         embeds: [
           {
             title: "Manufacturing in progress",
@@ -444,7 +454,7 @@ async function main(): Promise<void> {
                   `${emoji.format(entry.emojiName)} **${entry.name}** — ${entry.quantity} (sells for $${entry.sellPrice} each)`,
               )
               .join("\n");
-      await interaction.reply({
+      await interaction.editReply({
         embeds: [
           {
             title: "Inventory",
@@ -461,7 +471,7 @@ async function main(): Promise<void> {
       const next = result.nextUpgrade
         ? ` Next upgrade: +${result.nextUpgrade.capacityIncrease} slots for $${result.nextUpgrade.moneyCost} and ${result.nextUpgrade.itemQuantity}x ${result.nextUpgrade.itemName}.`
         : " You have reached the maximum inventory capacity.";
-      await interaction.reply({ embeds: [{ title: "Inventory upgraded", description: `Capacity increased from **${result.previousCapacity}** to **${result.capacity}**. Paid **$${result.moneySpent}** and ${result.itemQuantity}x ${result.itemId ? emoji.format(result.itemId) : ""} **${result.itemName ?? "material"}**.${next}`, color: 0x2dd4bf }] });
+      await interaction.editReply({ embeds: [{ title: "Inventory upgraded", description: `Capacity increased from **${result.previousCapacity}** to **${result.capacity}**. Paid **$${result.moneySpent}** and ${result.itemQuantity}x ${result.itemId ? emoji.format(result.itemId) : ""} **${result.itemName ?? "material"}**.${next}`, color: 0x2dd4bf }] });
       return;
     }
 
@@ -470,11 +480,11 @@ async function main(): Promise<void> {
       const amount = interaction.options.getInteger("amount") ?? undefined;
       if (!itemId) {
         if (amount !== undefined) {
-          await sendSafe(interaction, "Pick an item when you give an amount.", true);
+          await interaction.editReply({ content: "Pick an item when you give an amount." });
           return;
         }
         const result = await api.sell(identity.discordId, {});
-        await interaction.reply({
+        await interaction.editReply({
           embeds: [
             {
               title: "Sold everything",
@@ -490,7 +500,7 @@ async function main(): Promise<void> {
         ...(amount !== undefined ? { quantity: amount } : {}),
       });
       const line = result.sold[0];
-      await interaction.reply({
+      await interaction.editReply({
         embeds: [
           {
             title: "Item sold",
@@ -505,16 +515,14 @@ async function main(): Promise<void> {
     if (name === "shop") {
       const shop = await api.getShop();
       if (!shop.enabled) {
-        await interaction.reply({
+        await interaction.editReply({
           content: "The shop is closed right now.",
-          flags: MessageFlags.Ephemeral,
         });
         return;
       }
       if (shop.equipment.length === 0) {
-        await interaction.reply({
+        await interaction.editReply({
           content: "The shop is empty right now.",
-          flags: MessageFlags.Ephemeral,
         });
         return;
       }
@@ -529,10 +537,9 @@ async function main(): Promise<void> {
               .setValue(item.id),
           ),
         );
-      await interaction.reply({
+      await interaction.editReply({
         embeds: [shopEmbed(shop.equipment)],
         components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)],
-        flags: MessageFlags.Ephemeral,
       });
       return;
     }
@@ -557,13 +564,13 @@ async function main(): Promise<void> {
                 return `**${index + 1}.** ${label} — ${value}`;
               })
               .join("\n");
-      await interaction.reply({
+      await interaction.editReply({
         embeds: [{ title: `Leaderboard · ${sortBy}`, description: lines, color: 0x2dd4bf }],
       });
       return;
     }
 
-    await sendSafe(interaction, "That command does not exist.", true);
+    await interaction.editReply({ content: "That command does not exist." });
   }
 
   async function handleMessageCommand(message: Message): Promise<void> {
@@ -576,7 +583,30 @@ async function main(): Promise<void> {
       username: message.author.username,
       displayName: message.author.globalName ?? message.author.username,
     };
-    const reply = (content: string) => message.reply({ content });
+    const reply = async (content: string) => {
+      // Discord limits message content to 2,000 characters. Split on line
+      // boundaries where possible, and hard-split unusually long single lines.
+      const chunks: string[] = [];
+      let chunk = "";
+      for (const line of content.split("\n")) {
+        let remaining = line;
+        while (remaining.length > 2_000) {
+          if (chunk) chunks.push(chunk);
+          chunks.push(remaining.slice(0, 2_000));
+          remaining = remaining.slice(2_000);
+          chunk = "";
+        }
+        const candidate = chunk ? `${chunk}\n${remaining}` : remaining;
+        if (candidate.length > 2_000) {
+          if (chunk) chunks.push(chunk);
+          chunk = remaining;
+        } else {
+          chunk = candidate;
+        }
+      }
+      if (chunk || chunks.length === 0) chunks.push(chunk);
+      for (const part of chunks) await message.reply({ content: part });
+    };
     const name = command.name;
 
     if (name === "start") {
@@ -598,7 +628,10 @@ async function main(): Promise<void> {
     } else if (name === "explore") {
       const result = await api.explore(identity.discordId);
       const levelLine = result.leveledUp ? ` Level up! You are now level **${result.level}**.` : "";
-      await reply(`**Exploration results**\nFound ${emoji.format(result.item.emojiName)} **${result.quantity}x ${result.item.name}** (sells for $${result.item.sellPrice}).\n\n+**${result.xpGained} XP** (${result.xp}/${result.xpToNext} XP).${levelLine} Next explore: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`);
+      const drops = result.items
+        .map(({ item, quantity }) => `${emoji.format(item.emojiName)} **${quantity}x ${item.name}** (sells for $${item.sellPrice})`)
+        .join("\n");
+      await reply(`**Exploration results · 10 rolls**\n${drops}\n\n+**${result.xpGained} XP** (${result.xp}/${result.xpToNext} XP).${levelLine} Next explore: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`);
     } else if (name === "manufacture") {
       const current = await api.getManufacturing(identity.discordId);
       if (!current.job) {
@@ -699,6 +732,7 @@ async function main(): Promise<void> {
 
   async function handleShopBuy(interaction: Interaction): Promise<void> {
     if (!interaction.isStringSelectMenu()) return;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const identity = discordIdentity(interaction);
     const equipmentId = interaction.values[0];
     if (!equipmentId) return;
@@ -715,7 +749,7 @@ async function main(): Promise<void> {
         throw error;
       }
     }
-    await sendSafe(interaction, message, true);
+    await interaction.editReply({ content: message });
   }
 
   async function handleAutocomplete(interaction: Interaction): Promise<void> {
