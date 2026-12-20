@@ -294,6 +294,32 @@ export type PlayerActivityView = {
 
 export type PlayerActivityQuery = { action?: "MINING" | "EXPLORATION"; page: number; pageSize: number };
 
+export type SystemAnalysisItemRow = {
+  itemId: string;
+  itemName: string;
+  emojiName: string;
+  quantity: number;
+  actions: number;
+};
+
+export type SystemAnalysisSummary = {
+  totalActions: number;
+  players: number;
+  itemsCollected: number;
+  xpEarned: number;
+  byItem: SystemAnalysisItemRow[];
+};
+
+export type SystemAnalysisEntry = PlayerActivityView & {
+  playerId: string;
+  playerName: string;
+};
+
+export type SystemAnalysisView = Paginated<SystemAnalysisEntry> & {
+  action: "MINING" | "EXPLORATION";
+  summary: SystemAnalysisSummary;
+};
+
 export type PlayerActivitySummary = {
   miningActions: number;
   explorationActions: number;

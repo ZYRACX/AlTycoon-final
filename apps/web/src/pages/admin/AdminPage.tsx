@@ -41,6 +41,7 @@ import { MiningSection } from "./sections/MiningSection";
 import { PlayersSection } from "./sections/PlayersSection";
 import { ProfileSection } from "./sections/ProfileSection";
 import { SettingsSection } from "./sections/SettingsSection";
+import { SystemAnalysisSection } from "./sections/SystemAnalysisSection";
 import { titleCase } from "@/lib/format";
 
 type AdminSection =
@@ -58,6 +59,8 @@ type AdminSection =
   | "discord"
   | "audit-logs"
   | "settings"
+  | "analysis-mining"
+  | "analysis-exploration"
   | "profile";
 
 type NavItem = { id: AdminSection; label: string; icon: LucideIcon };
@@ -92,6 +95,13 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [{ id: "economy", label: "Economy", icon: Coins }],
   },
   {
+    label: "System Analysis",
+    items: [
+      { id: "analysis-mining", label: "Mining", icon: Pickaxe },
+      { id: "analysis-exploration", label: "Exploration", icon: Compass },
+    ],
+  },
+  {
     label: "Operations",
     items: [
       { id: "discord", label: "Discord", icon: Bot },
@@ -120,6 +130,8 @@ const SECTION_LABEL: Record<AdminSection, string> = {
   discord: "Discord",
   "audit-logs": "Activity logs",
   settings: "Settings",
+  "analysis-mining": "System Analysis · Mining",
+  "analysis-exploration": "System Analysis · Exploration",
   profile: "Profile",
 };
 
@@ -330,6 +342,8 @@ export function AdminPage({
           {section === "discord" ? <DiscordSection /> : null}
           {section === "audit-logs" ? <AuditLogsSection /> : null}
           {section === "settings" ? <SettingsSection /> : null}
+          {section === "analysis-mining" ? <SystemAnalysisSection action="MINING" /> : null}
+          {section === "analysis-exploration" ? <SystemAnalysisSection action="EXPLORATION" /> : null}
           {section === "profile" ? (
             <ProfileSection user={user} isSigningOut={isSigningOut} onSignOut={handleSignOut} />
           ) : null}

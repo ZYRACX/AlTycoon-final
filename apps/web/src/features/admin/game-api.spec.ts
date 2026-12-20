@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAccessToken } from "@/lib/api";
-import { fetchPlayers, updateSettings } from "./api";
+import { fetchPlayers, fetchSystemAnalysis, updateSettings } from "./api";
 
 const fetchMock = vi.fn<(input: URL | RequestInfo, init?: RequestInit) => Promise<Response>>();
 
@@ -47,6 +47,16 @@ describe("game admin api", () => {
     expect(url.searchParams.get("level")).toBe("3");
     expect(url.searchParams.get("sortBy")).toBe("balance");
     expect(url.searchParams.get("sortDir")).toBe("desc");
+    expect(url.searchParams.get("page")).toBe("2");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer admin-token");
+  });
+
+  it("passes the system analysis action and page as query values", async () => {
+    await fetchSystemAnalysis({ action: "EXPLORATION", page: 2, pageSize: 25 });
+
+    const { url, init } = lastCall();
+    expect(url.pathname.endsWith("/admin/system-analysis/activity")).toBe(true);
+    expect(url.searchParams.get("action")).toBe("EXPLORATION");
     expect(url.searchParams.get("page")).toBe("2");
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer admin-token");
   });

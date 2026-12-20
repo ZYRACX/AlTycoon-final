@@ -14,11 +14,13 @@ import { AdminManufacturingController } from "./admin-manufacturing.controller";
 import { AdminMiningController } from "./admin-mining.controller";
 import { AdminPlayersController } from "./admin-players.controller";
 import { AdminSettingsController } from "./admin-settings.controller";
+import { AdminSystemAnalysisController } from "./admin-system-analysis.controller";
 import { AdminRoleGuard } from "./admin-role.guard";
 import { AdminController } from "./admin.controller";
 import { AdminGuard } from "./admin.guard";
 import { AdminService } from "./admin.service";
 import { DashboardService } from "./dashboard.service";
+import { SystemAnalysisService } from "./system-analysis.service";
 import { AdminDashboardController } from "./admin-dashboard.controller";
 
 // The admin panel API: existing user search and bans plus game management.
@@ -39,7 +41,8 @@ import { AdminDashboardController } from "./admin-dashboard.controller";
     AdminDiscordController,
     AdminAuditController,
     AdminSettingsController,
+    AdminSystemAnalysisController,
   ],
-  providers: [AdminService, AdminGuard, AdminRoleGuard, DashboardService],
+  providers: [AdminService, AdminGuard, AdminRoleGuard, DashboardService, SystemAnalysisService],
 })
 export class AdminModule {}

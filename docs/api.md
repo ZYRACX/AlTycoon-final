@@ -470,6 +470,7 @@ Role column. Responses use the shared types in `packages/shared/src/types`.
 | GET | `/admin/account/me` | any | `{ admin: { id, username, role } }` |
 | GET | `/admin/dashboard/overview` | any | `DashboardOverview` (counts, totals, recent rows, health) |
 | GET | `/admin/dashboard/analytics` | any | `AnalyticsResponse` (14-day series, item distribution) |
+| GET | `/admin/system-analysis/activity` | any | `action` (`MINING` or `EXPLORATION`, default `MINING`), `page`, `pageSize`; `SystemAnalysisView` with summary (actions, players, items, XP, item totals) and paginated activity rows with player names |
 
 ### Players
 

@@ -41,6 +41,8 @@ import type {
   PlayerSummary,
   PlayerUpdateInput,
   SettingsUpdateInput,
+  SystemAnalysisQueryInput,
+  SystemAnalysisView,
   TransactionListQueryInput,
   TransactionView,
 } from "@tycoon/shared";
@@ -270,6 +272,11 @@ export function refreshDiscordEmojis(): Promise<{ configured: boolean; emojis: D
     "/admin/discord/emojis/refresh",
     { method: "POST", body: {} },
   );
+}
+
+// System analysis
+export function fetchSystemAnalysis(query: SystemAnalysisQueryInput): Promise<SystemAnalysisView> {
+  return apiFetch<SystemAnalysisView>("/admin/system-analysis/activity", { query: toQuery(query) });
 }
 
 // Audit logs
