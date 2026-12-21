@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/useSession";
 import { HomePage } from "@/pages/home/HomePage";
@@ -7,8 +7,18 @@ import { AdminPage } from "@/pages/admin/AdminPage";
 
 export function App() {
   const { ready, user, isSigningOut, signOut } = useSession();
-  const [view, setView] = useState<"game" | "admin">("game");
+  const [view, setView] = useState<"game" | "admin">(() =>
+    window.location.hash.startsWith("#/admin") ? "admin" : "game",
+  );
   const showAdmin = view === "admin" && user?.isAdmin === true;
+
+  useEffect(() => {
+    const onHashChange = () => {
+      setView(window.location.hash.startsWith("#/admin") ? "admin" : "game");
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
 
   if (ready && user && showAdmin) {
     return (
@@ -16,7 +26,10 @@ export function App() {
         user={user}
         isSigningOut={isSigningOut}
         onSignOut={signOut}
-        onExitGame={() => setView("game")}
+        onExitGame={() => {
+          window.location.hash = "";
+          setView("game");
+        }}
       />
     );
   }
@@ -30,7 +43,15 @@ export function App() {
             <Button
               variant={showAdmin ? "secondary" : "ghost"}
               size="sm"
-              onClick={() => setView(showAdmin ? "game" : "admin")}
+              onClick={() => {
+                if (showAdmin) {
+                  window.location.hash = "";
+                  setView("game");
+                } else {
+                  window.location.hash = "#/admin/dashboard";
+                  setView("admin");
+                }
+              }}
             >
               {showAdmin ? "Back to the game" : "Admin"}
             </Button>
