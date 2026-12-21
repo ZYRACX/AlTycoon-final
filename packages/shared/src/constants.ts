@@ -77,6 +77,7 @@ export const STARTING_LEVEL = 1;
 export const STARTING_XP = 0;
 export const MINING_COOLDOWN_S = 30;
 export const MINING_XP = 10;
+export const MINING_ROLLS = 10;
 export const XP_PER_LEVEL_BASE = 100;
 export const INVENTORY_CAPACITY = 100;
 export const INVENTORY_CAPACITY_UPGRADES = [
@@ -104,6 +105,20 @@ export const LEADERBOARD_SIZE = 10;
 export const PLAYER_ACTIVE_WINDOW_DAYS = 7;
 export const ANALYTICS_DAYS = 14;
 export const MAX_MINING_WEIGHTS = 100;
+export const MAX_MINE_DEPOSITS = 100;
+export const MINE_ID_MAX = 32;
+export const MINE_NAME_MAX = 80;
+export const MINE_DESCRIPTION_MAX = 500;
+export const MINE_DEPTH_MIN = 1;
+export const MINE_DEPTH_MAX = 1_000;
+export const MINE_SORT_ORDER_MAX = 10_000;
+export const MINE_WEIGHT_MAX = 1_000_000;
+export const MINE_HARDNESS_MIN = EQUIPMENT_MULTIPLIER_MIN;
+export const MINE_HARDNESS_MAX = EQUIPMENT_MULTIPLIER_MAX;
+export const MINE_DEPOSIT_WEIGHT_DEFAULT = 10;
+export const MINE_DEPOSIT_HARDNESS_DEFAULT = 1;
+export const MINE_DEPOSIT_YIELD_MIN_DEFAULT = 1;
+export const MINE_DEPOSIT_YIELD_MAX_DEFAULT = 1;
 
 export const ITEM_CATEGORIES = ["RESOURCE", "MATERIAL", "TOOL", "MISC"] as const;
 // The systems that can give an item to a player. An item can belong to both.
@@ -131,6 +146,9 @@ export const AUDIT_ACTIONS = [
   "CONFIG_UPDATE",
   "ADMIN_ACCOUNT_CHANGE",
   "MANUFACTURING_JOB_CANCEL",
+  "MINE_CREATE",
+  "MINE_UPDATE",
+  "MINE_DISABLE",
 ] as const;
 
 export const GAME_SETTING_KEYS = {
@@ -143,7 +161,6 @@ export const GAME_SETTING_KEYS = {
   shopEnabled: "shop_enabled",
 } as const;
 
-export const MINING_WEIGHTS_KEY = "mining_weights";
 
 // Exploration: 10 weighted rolls for scrap items, with its own cooldown.
 export const EXPLORATION_COOLDOWN_S = 60;
@@ -216,16 +233,30 @@ export const GAME_SETTING_DEFAULTS = {
   shopEnabled: true,
 } as const;
 
-// Reward weights for the MVP resources. They can be changed in the admin panel.
-export const DEFAULT_MINING_WEIGHTS: Record<string, number> = {
-  stone: 35,
-  coal: 25,
-  copper_ore: 15,
-  iron_ore: 10,
-  cobalt_ore: 5,
-  gold_ore: 7,
-  diamond: 3,
+// The first mine and its ore deposits. A deposit has a spawn weight, a hardness
+// (minimum pickaxe power) and a yield range per successful swing.
+// The future plan adds more mines. Each mine is a row in the `mine` table with
+// its own deposits, cooldown and XP. See docs/mining-system.md.
+export const DEFAULT_MINE_ID = "starter_mine";
+export const DEFAULT_MINE_NAME = "Starter Mine";
+export const DEFAULT_MINE_DESCRIPTION =
+  "The first open mine. Soft rock near the surface and harder ore deeper down.";
+export type DefaultMineDeposit = {
+  itemId: string;
+  weight: number;
+  hardness: number;
+  yieldMin: number;
+  yieldMax: number;
 };
+export const DEFAULT_MINE_DEPOSITS: DefaultMineDeposit[] = [
+  { itemId: "stone", weight: 35, hardness: 1.0, yieldMin: 1, yieldMax: 2 },
+  { itemId: "coal", weight: 25, hardness: 1.0, yieldMin: 1, yieldMax: 2 },
+  { itemId: "copper_ore", weight: 15, hardness: 1.0, yieldMin: 1, yieldMax: 1 },
+  { itemId: "iron_ore", weight: 10, hardness: 1.2, yieldMin: 1, yieldMax: 1 },
+  { itemId: "cobalt_ore", weight: 5, hardness: 1.5, yieldMin: 1, yieldMax: 1 },
+  { itemId: "gold_ore", weight: 7, hardness: 2.0, yieldMin: 1, yieldMax: 1 },
+  { itemId: "diamond", weight: 3, hardness: 3.0, yieldMin: 1, yieldMax: 1 },
+];
 
 // Application emoji mapping. The item system stores the emoji name, never its id.
 export const ITEM_EMOJIS: Record<string, string> = {

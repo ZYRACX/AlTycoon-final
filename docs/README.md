@@ -14,6 +14,7 @@ Read in this order:
 7. `database.md` — Prisma schema and migrations.
 8. `constants.md` — shared constants, environment and error codes.
 9. `roadmap.md` — implemented work and known follow-ups.
+10. `mining-system.md` — mining design and the multi-mine future plan.
 
 Skills for code changes: `../skills/<name>/SKILL.md` (`web-ui`, `api-module`,
 `db-schema`, `game-engine`).
@@ -144,5 +145,22 @@ pnpm --filter @tycoon/api test
 pnpm --filter @tycoon/web test
 pnpm --filter @tycoon/discord-bot build
 ```
+
+Run every local check together with `pnpm verify`. It builds the shared
+package, validates the Prisma schema, typechecks all workspaces and runs the
+API and web test suites.
+
+A git hook runs `pnpm verify` before each push and stops the push when a check
+fails. Enable it once per clone:
+
+```sh
+pnpm hooks:install
+```
+
+To skip the hook once, use `git push --no-verify`.
+
+GitHub Actions runs the same `pnpm verify` job on every push and pull request
+(`.github/workflows/ci.yml`). A red check blocks merging when the branch is
+protected.
 
 

@@ -114,7 +114,7 @@ export function MiningSection() {
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Mining"
-        description="Mining cooldown, XP and item weights. Changes apply to the Discord bot too."
+        description={config.data ? `${config.data.mineName} - cooldown, XP per roll and ore deposits. Changes apply to the Discord bot too.` : "Mining mine configuration. Changes apply to the Discord bot too."}
       />
 
       <Panel title="Mining configuration">
@@ -137,7 +137,7 @@ export function MiningSection() {
               />
               <Field
                 id="mining-xp"
-                label="XP per mining operation"
+                label="XP per roll (10 rolls per mine)"
                 type="number"
                 min={0}
                 step={1}

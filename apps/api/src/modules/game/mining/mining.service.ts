@@ -1,8 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import type { Item } from "@prisma/client";
 import {
+  MINING_ROLLS,
   type ItemRarity,
   type ItemView,
+  type MineDepositInput,
   type MiningConfigUpdateInput,
   type MiningConfigView,
   type MiningResult,
@@ -15,6 +17,7 @@ import { GameConfigService } from "../config/game-config.service";
 import { CooldownsService } from "../cooldowns/cooldowns.service";
 import { InventoryService } from "../inventory/inventory.service";
 import { LevelingService } from "../leveling/leveling.service";
+import { depositView, MineService } from "../mines/mine.service";
 import { itemView, miningOperationView } from "../mappers";
 
 export function pickWeighted(
@@ -34,12 +37,23 @@ export function pickWeighted(
   return last[0];
 }
 
-// Fractional multipliers give a chance of one extra ore. 1.0x = 1, 3.0x = 3.
-export function rollYield(multiplier: number, rng: () => number): number {
-  const safe = Number.isFinite(multiplier) && multiplier > 0 ? multiplier : 1;
-  const base = Math.floor(safe);
-  const fraction = safe - base;
-  return Math.max(1, base + (rng() < fraction ? 1 : 0));
+// A successful swing on an ore gives a whole number of units between the
+// deposit's minimum and maximum yield.
+export function rollDepositYield(
+  yieldMin: number,
+  yieldMax: number,
+  rng: () => number,
+): number {
+  const low = Number.isFinite(yieldMin) ? Math.max(1, Math.floor(yieldMin)) : 1;
+  const high = Number.isFinite(yieldMax) ? Math.max(low, Math.floor(yieldMax)) : low;
+  if (high === low) return low;
+  return low + Math.floor(rng() * (high - low + 1));
+}
+
+// Tool power comes from the equipped pickaxe. A swing breaks an ore only when
+// the power is at least the ore hardness.
+export function canBreakOre(toolPower: number, hardness: number): boolean {
+  return toolPower + 1e-9 >= hardness;
 }
 
 @Injectable()
@@ -50,17 +64,19 @@ export class MiningService {
     private readonly cooldowns: CooldownsService,
     private readonly inventory: InventoryService,
     private readonly leveling: LevelingService,
+    private readonly mines: MineService,
   ) {}
 
   // One mining operation in one transaction. Lock, cooldown, reward, inventory,
-  // XP and stats commit together or not at all.
+  // XP and stats commit together or not at all. Without a mineId the default
+  // (only active) mine is used. More mines will pass their own id here.
   async mine(
     playerId: string,
     now: Date = new Date(),
     rng: () => number = Math.random,
+    mineId?: string,
   ): Promise<MiningResult> {
-    const { settings, weights } = await this.config.load();
-    const usableWeights = weights;
+    const { settings } = await this.config.load();
 
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "player" WHERE id = ${playerId}::uuid FOR UPDATE`;
@@ -71,40 +87,44 @@ export class MiningService {
       if (!player) throw new AppError("NOT_FOUND", "Create your account first with /start.");
       if (player.bannedAt) throw new AppError("ACCOUNT_BANNED");
 
-      const activeItems = await tx.item.findMany({
-        where: {
-          id: {
-            in: Object.entries(usableWeights)
-              .filter(([, weight]) => weight > 0)
-              .map(([id]) => id),
-          },
-          isActive: true,
-          obtainedFrom: { has: "MINING" },
-        },
-      });
-      const activeMap = new Map<string, Item>(activeItems.map((item) => [item.id, item]));
-      const entries = Object.entries(usableWeights).filter(
-        ([id, weight]) => weight > 0 && activeMap.has(id),
+      const mine = await this.mines.resolveActiveMine(mineId, tx);
+      const deposits = mine.deposits.filter(
+        (deposit) =>
+          deposit.weight > 0 &&
+          deposit.item.isActive &&
+          deposit.item.obtainedFrom.includes("MINING"),
       );
-      if (entries.length === 0) {
+      if (deposits.length === 0) {
         throw new AppError("ACTION_NOT_ALLOWED", "No active item is configured for mining.");
       }
+      const activeMap = new Map<string, Item>(deposits.map((deposit) => [deposit.itemId, deposit.item]));
+      const entries: [string, number][] = deposits.map((deposit) => [deposit.itemId, deposit.weight]);
+
       const cooldownExpiresAt = await this.cooldowns.consume(
         tx,
         playerId,
         "MINING",
         now,
-        settings.miningCooldownSeconds,
+        mine.cooldownSeconds,
       );
 
-      const multiplier = player.currentEquipment?.miningMultiplier ?? 1;
+      const toolPower = player.currentEquipment?.miningMultiplier ?? 1;
       const mined = new Map<string, { item: Item; quantity: number }>();
       let quantity = 0;
-      for (let roll = 0; roll < 10; roll += 1) {
+      let failedSwings = 0;
+      for (let roll = 0; roll < MINING_ROLLS; roll += 1) {
         const chosenId = pickWeighted(entries, rng);
+        const deposit = deposits.find((candidate) => candidate.itemId === chosenId);
         const item = activeMap.get(chosenId);
-        if (!item) throw new AppError("ACTION_NOT_ALLOWED", "No active item is configured for mining.");
-        const yielded = rollYield(multiplier, rng);
+        if (!deposit || !item) {
+          throw new AppError("ACTION_NOT_ALLOWED", "No active item is configured for mining.");
+        }
+        // An ore that is harder than the pickaxe power breaks the swing.
+        if (!canBreakOre(toolPower, deposit.hardness)) {
+          failedSwings += 1;
+          continue;
+        }
+        const yielded = rollDepositYield(deposit.yieldMin, deposit.yieldMax, rng);
         quantity += yielded;
         const current = mined.get(item.id);
         mined.set(item.id, { item, quantity: (current?.quantity ?? 0) + yielded });
@@ -113,7 +133,7 @@ export class MiningService {
         await this.inventory.addItemTx(tx, playerId, item, itemQuantity, settings.inventoryCapacity);
       }
 
-      const xpGained = settings.miningXp * 10;
+      const xpGained = mine.xpPerRoll * MINING_ROLLS;
       const progressed = this.leveling.applyXp(
         player.level,
         player.xp,
@@ -145,7 +165,14 @@ export class MiningService {
 
       for (const { item, quantity: itemQuantity } of mined.values()) {
         await tx.miningOperation.create({
-          data: { playerId, itemId: item.id, quantity: itemQuantity, xp: settings.miningXp * 10, createdAt: now },
+          data: {
+            playerId,
+            mineId: mine.id,
+            itemId: item.id,
+            quantity: itemQuantity,
+            xp: xpGained,
+            createdAt: now,
+          },
         });
       }
 
@@ -165,8 +192,11 @@ export class MiningService {
       });
 
       return {
+        mineId: mine.id,
+        mineName: mine.name,
         items: [...mined.values()].map(({ item, quantity: itemQuantity }) => ({ item: itemView(item), quantity: itemQuantity })),
         quantity,
+        failedSwings,
         xpGained,
         xp: progressed.xp,
         level: progressed.level,
@@ -178,38 +208,101 @@ export class MiningService {
     });
   }
 
-  async getConfig(): Promise<MiningConfigView> {
-    return this.config.getMiningConfig(await this.itemList());
+  async getConfig(mineId?: string): Promise<MiningConfigView> {
+    const [mine, items] = await Promise.all([
+      this.mines.resolveConfigMine(mineId),
+      this.itemList(),
+    ]);
+    const deposits = mine.deposits.map(depositView);
+    const weights: Record<string, number> = {};
+    for (const deposit of deposits) {
+      if (deposit.weight > 0) weights[deposit.itemId] = deposit.weight;
+    }
+    return {
+      mineId: mine.id,
+      mineName: mine.name,
+      depth: mine.depth,
+      cooldownSeconds: mine.cooldownSeconds,
+      miningXp: mine.xpPerRoll,
+      weights,
+      deposits,
+      items,
+    };
   }
 
-  // Every catalog item can be independently added to mining by its weight.
+  // The mining configuration page edits one mine: its cooldown, XP per roll
+  // and ore list. `weights` is kept for the existing form; `deposits` carries
+  // the full deposit data (hardness and yield range).
   async updateConfig(
     input: MiningConfigUpdateInput,
     actor: AdminActor,
   ): Promise<MiningConfigView> {
+    const mine = await this.mines.resolveConfigMine(input.mineId);
     const items = await this.itemList();
-    let nextInput = input;
-    if (input.weights) {
-      const allowed = new Set(items.map((item) => item.id));
-      const weights: Record<string, number> = {};
-      for (const [id, weight] of Object.entries(input.weights)) {
-        if (allowed.has(id) && weight > 0) weights[id] = weight;
-      }
-      nextInput = { ...input, weights };
+    const allowed = new Set(items.map((item) => item.id));
+
+    let deposits: MineDepositInput[] | undefined;
+    if (input.deposits !== undefined) {
+      deposits = input.deposits
+        .filter((deposit) => allowed.has(deposit.itemId) && deposit.weight > 0)
+        .map((deposit) => ({ ...deposit }));
+    } else if (input.weights !== undefined) {
+      deposits = this.mergeWeightsIntoDeposits(
+        mine.deposits.map(depositView),
+        input.weights,
+        allowed,
+      );
     }
-    return this.config.updateMiningConfig(nextInput, actor, items);
+
+    await this.mines.updateMine(
+      mine.id,
+      {
+        cooldownSeconds: input.cooldownSeconds,
+        xpPerRoll: input.miningXp,
+        ...(deposits !== undefined ? { deposits } : {}),
+        ...(input.reason !== undefined ? { reason: input.reason } : {}),
+      },
+      actor,
+    );
+    return this.getConfig(mine.id);
   }
 
-  async statistics(): Promise<MiningStatistics> {
+  private mergeWeightsIntoDeposits(
+    existing: MiningConfigView["deposits"],
+    weights: Record<string, number>,
+    allowed: Set<string>,
+  ): MineDepositInput[] {
+    const byItem = new Map(existing.map((deposit) => [deposit.itemId, deposit]));
+    const next: MineDepositInput[] = [];
+    for (const [itemId, weight] of Object.entries(weights)) {
+      if (!allowed.has(itemId) || !(weight > 0)) continue;
+      const current = byItem.get(itemId);
+      next.push({
+        itemId,
+        weight,
+        hardness: current?.hardness ?? 1,
+        yieldMin: current?.yieldMin ?? 1,
+        yieldMax: current?.yieldMax ?? 1,
+      });
+    }
+    // The weights map is the full list from the form, so omitted items leave
+    // the mine. Existing deposits keep their hardness and yield range.
+    return next;
+  }
+
+  async statistics(mineId?: string): Promise<MiningStatistics> {
+    const where = mineId ? { mineId } : {};
     const [totalOperations, statsSum, groups, recent, allItems] = await Promise.all([
-      this.prisma.miningOperation.count(),
+      this.prisma.miningOperation.count({ where }),
       this.prisma.playerStats.aggregate({ _sum: { totalItemsCollected: true } }),
       this.prisma.miningOperation.groupBy({
         by: ["itemId"],
+        where,
         _sum: { quantity: true },
         _count: { _all: true },
       }),
       this.prisma.miningOperation.findMany({
+        where,
         include: { item: true },
         orderBy: { createdAt: "desc" },
         take: 12,

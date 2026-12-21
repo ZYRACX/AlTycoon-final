@@ -18,7 +18,23 @@ import {
   ITEM_PRICE_MAX,
   ITEM_RARITIES,
   MAX_ITEM_QUANTITY,
+  MAX_MINE_DEPOSITS,
   MAX_MINING_WEIGHTS,
+  MINE_DEPOSIT_HARDNESS_DEFAULT,
+  MINE_DEPOSIT_WEIGHT_DEFAULT,
+  MINE_DEPOSIT_YIELD_MAX_DEFAULT,
+  MINE_DEPOSIT_YIELD_MIN_DEFAULT,
+  MINE_DEPTH_MAX,
+  MINE_DEPTH_MIN,
+  MINE_DESCRIPTION_MAX,
+  MINE_HARDNESS_MAX,
+  MINE_HARDNESS_MIN,
+  MINE_ID_MAX,
+  MINE_NAME_MAX,
+  MINE_SORT_ORDER_MAX,
+  MINE_WEIGHT_MAX,
+  MINING_COOLDOWN_S,
+  MINING_XP,
   MANUFACTURING_DURATION_S_MAX,
   MANUFACTURING_DURATION_S_MIN,
   MANUFACTURING_QUANTITY_MAX,
@@ -216,11 +232,68 @@ export const MiningWeightsSchema = z
     `At most ${MAX_MINING_WEIGHTS} weights.`,
   );
 
+export const MineIdSchema = ItemIdSchema.max(MINE_ID_MAX);
+
+export const MineDepositInputSchema = z
+  .object({
+    itemId: ItemIdSchema,
+    weight: z.number().int().min(0).max(MINE_WEIGHT_MAX),
+    hardness: z.number().min(MINE_HARDNESS_MIN).max(MINE_HARDNESS_MAX),
+    yieldMin: z.number().int().min(1).max(MAX_ITEM_QUANTITY),
+    yieldMax: z.number().int().min(1).max(MAX_ITEM_QUANTITY),
+  })
+  .strict()
+  .refine((deposit) => deposit.yieldMax >= deposit.yieldMin, {
+    message: "Yield maximum must be at least the yield minimum.",
+    path: ["yieldMax"],
+  });
+
+const MineDepositListSchema = z
+  .array(MineDepositInputSchema)
+  .max(MAX_MINE_DEPOSITS, `At most ${MAX_MINE_DEPOSITS} deposits.`)
+  .refine(
+    (deposits) => new Set(deposits.map((deposit) => deposit.itemId)).size === deposits.length,
+    "Each item may appear only once in a mine.",
+  );
+
+const MineBaseSchema = z.object({
+  name: z.string().trim().min(1).max(MINE_NAME_MAX),
+  description: z.string().trim().max(MINE_DESCRIPTION_MAX).default(""),
+  depth: z.number().int().min(MINE_DEPTH_MIN).max(MINE_DEPTH_MAX).default(1),
+  cooldownSeconds: z.number().int().min(1).max(86_400).default(MINING_COOLDOWN_S),
+  xpPerRoll: z.number().int().min(0).max(100_000).default(MINING_XP),
+  isActive: z.boolean().default(true),
+  sortOrder: z.number().int().min(0).max(MINE_SORT_ORDER_MAX).default(0),
+});
+
+export const MineCreateSchema = MineBaseSchema.extend({
+  id: MineIdSchema,
+  deposits: MineDepositListSchema.default([]),
+  reason: z.string().trim().max(ADMIN_REASON_MAX).optional(),
+}).strict();
+
+export const MineUpdateSchema = MineBaseSchema.partial()
+  .extend({
+    deposits: MineDepositListSchema.optional(),
+    reason: z.string().trim().max(ADMIN_REASON_MAX).optional(),
+  })
+  .strict()
+  .refine(
+    (value) => Object.keys(value).some((key) => key !== "reason"),
+    "Give at least one field to change.",
+  );
+
+export const MineStatisticsQuerySchema = z
+  .object({ mineId: MineIdSchema.optional() })
+  .strict();
+
 export const MiningConfigUpdateSchema = z
   .object({
+    mineId: MineIdSchema.optional(),
     cooldownSeconds: z.number().int().min(1).max(86_400).optional(),
     miningXp: z.number().int().min(0).max(100_000).optional(),
     weights: MiningWeightsSchema.optional(),
+    deposits: MineDepositListSchema.optional(),
     reason: z.string().trim().max(ADMIN_REASON_MAX).optional(),
   })
   .strict()
@@ -228,7 +301,8 @@ export const MiningConfigUpdateSchema = z
     (value) =>
       value.cooldownSeconds !== undefined ||
       value.miningXp !== undefined ||
-      value.weights !== undefined,
+      value.weights !== undefined ||
+      value.deposits !== undefined,
     "Give at least one field to change.",
   );
 
@@ -352,6 +426,10 @@ export type InventoryListQueryInput = z.infer<typeof InventoryListQuerySchema>;
 export type InventoryHistoryQueryInput = z.infer<typeof InventoryHistoryQuerySchema>;
 export type TransactionListQueryInput = z.infer<typeof TransactionListQuerySchema>;
 export type MiningConfigUpdateInput = z.infer<typeof MiningConfigUpdateSchema>;
+export type MineDepositInput = z.infer<typeof MineDepositInputSchema>;
+export type MineCreateInput = z.infer<typeof MineCreateSchema>;
+export type MineUpdateInput = z.infer<typeof MineUpdateSchema>;
+export type MineStatisticsQueryInput = z.infer<typeof MineStatisticsQuerySchema>;
 export type ExplorationConfigUpdateInput = z.infer<typeof ExplorationConfigUpdateSchema>;
 export type ManufacturingRecipeInput = z.infer<typeof ManufacturingRecipeInputSchema>;
 export type ManufacturingConfigUpdateInput = z.infer<typeof ManufacturingConfigUpdateSchema>;

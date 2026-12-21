@@ -1,5 +1,10 @@
-import { Body, Controller, Get, Patch, UseGuards } from "@nestjs/common";
-import { MiningConfigUpdateSchema, type MiningConfigUpdateInput } from "@tycoon/shared";
+import { Body, Controller, Get, Patch, Query, UseGuards } from "@nestjs/common";
+import {
+  MineStatisticsQuerySchema,
+  type MineStatisticsQueryInput,
+  MiningConfigUpdateSchema,
+  type MiningConfigUpdateInput,
+} from "@tycoon/shared";
 import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
 import type { AdminActor } from "../game/game.types";
 import { MiningService } from "../game/mining/mining.service";
@@ -27,7 +32,9 @@ export class AdminMiningController {
   }
 
   @Get("statistics")
-  async statistics() {
-    return this.mining.statistics();
+  async statistics(
+    @Query(new ZodValidationPipe(MineStatisticsQuerySchema)) query: MineStatisticsQueryInput,
+  ) {
+    return this.mining.statistics(query.mineId);
   }
 }

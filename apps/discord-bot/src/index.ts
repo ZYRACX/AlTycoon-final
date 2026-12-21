@@ -337,14 +337,20 @@ async function main(): Promise<void> {
       const levelLine = result.leveledUp
         ? `\n**Level up!** You are now level **${result.level}**.`
         : "";
-      const drops = result.items
-        .map(({ item, quantity }) => `${emoji.format(item.emojiName)} **${quantity}x ${item.name}**`)
-        .join("\n");
+      const drops = result.items.length
+        ? result.items
+            .map(({ item, quantity }) => `${emoji.format(item.emojiName)} **${quantity}x ${item.name}**`)
+            .join("\n")
+        : "No ore was broken.";
+      const failedLine =
+        result.failedSwings > 0
+          ? `\n${result.failedSwings} swing${result.failedSwings === 1 ? "" : "s"} failed on ore that is too hard for your pickaxe.`
+          : "";
       await interaction.editReply({
         embeds: [
           {
-            title: "Mining results · 10 rolls",
-            description: `${drops}\n\n+**${result.xpGained} XP** · ${result.xp}/${result.xpToNext} XP${levelLine}\nNext mine: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`,
+            title: `Mining results · ${result.mineName}`,
+            description: `${drops}${failedLine}\n\n+**${result.xpGained} XP** · ${result.xp}/${result.xpToNext} XP${levelLine}\nNext mine: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`,
             color: 0x2dd4bf,
           },
         ],
@@ -623,8 +629,11 @@ async function main(): Promise<void> {
     } else if (name === "mine") {
       const result = await api.mine(identity.discordId);
       const levelLine = result.leveledUp ? ` Level up! You are now level **${result.level}**.` : "";
-      const drops = result.items.map(({ item, quantity }) => `${emoji.format(item.emojiName)} **${quantity}x ${item.name}**`).join("\n");
-      await reply(`**Mining results · 10 rolls**\n${drops}\n\n+**${result.xpGained} XP** (${result.xp}/${result.xpToNext} XP).${levelLine} Next mine: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`);
+      const drops = result.items.length
+        ? result.items.map(({ item, quantity }) => `${emoji.format(item.emojiName)} **${quantity}x ${item.name}**`).join("\n")
+        : "No ore was broken.";
+      const failedLine = result.failedSwings > 0 ? `\n${result.failedSwings} swing${result.failedSwings === 1 ? "" : "s"} failed on ore that is too hard for your pickaxe.` : "";
+      await reply(`**Mining results · ${result.mineName}**\n${drops}${failedLine}\n\n+**${result.xpGained} XP** (${result.xp}/${result.xpToNext} XP).${levelLine} Next mine: <t:${Math.floor(new Date(result.cooldownExpiresAt).getTime() / 1000)}:R>`);
     } else if (name === "explore") {
       const result = await api.explore(identity.discordId);
       const levelLine = result.leveledUp ? ` Level up! You are now level **${result.level}**.` : "";

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Runs local checks before every push. Enable once with: pnpm hooks:install
+echo "Running local checks before push..."
+if ! pnpm verify; then
+  echo "Local checks failed. Push stopped."
+  exit 1
+fi

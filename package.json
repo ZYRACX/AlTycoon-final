@@ -13,6 +13,8 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "lint": "pnpm -r lint",
+    "verify": "node scripts/verify.mjs",
+    "hooks:install": "git config core.hooksPath .githooks",
     "db:generate": "pnpm --filter @tycoon/api prisma generate",
     "db:migrate": "pnpm --filter @tycoon/api prisma migrate dev",
     "bot": "pnpm --filter @tycoon/discord-bot build && pnpm --filter @tycoon/discord-bot start",

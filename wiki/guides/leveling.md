@@ -19,5 +19,5 @@ Mining gives you XP. When you get enough XP, your level goes up.
 ## Tips
 
 - Mining is the only action that gives XP in the current game.
-- A better pickaxe gives more items, but it does not change the XP from a
-  mining trip.
+- A better pickaxe lets you break harder ore, but it does not change the XP
+  from a mining trip.

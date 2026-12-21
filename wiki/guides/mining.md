@@ -1,37 +1,41 @@
 # Mining
 
-Mining is the main way to get resources and XP.
+Mining is the main way to get resources and XP. Right now there is one mine, the
+**Starter Mine**.
 
 ## How to mine
 
 Use `/mine` in Discord. You can also use `!mine`.
 
-Each mining trip finds several resources at once and gives you XP. The bot
-shows what you found and how much XP you got.
+Each mining trip makes 10 swings at the ore in the mine. The bot shows the
+resources you found, any swings that failed, and the XP you got.
 
 ## What you can find
 
-Rarer resources are harder to find and sell for more money.
+Rarer resources are harder to break and sell for more money. Each ore has a
+hardness. If your pickaxe power is lower than the ore hardness, that swing
+breaks nothing.
 
-| Resource | Rarity | Base sell price |
-| --- | --- | ---: |
-| [Stone](../items/stone.md) | Common | $2 |
-| [Coal](../items/coal.md) | Common | $5 |
-| [Copper Ore](../items/copper_ore.md) | Uncommon | $12 |
-| [Iron Ore](../items/iron_ore.md) | Uncommon | $25 |
-| [Cobalt Ore](../items/cobalt_ore.md) | Rare | $50 |
-| [Gold Ore](../items/gold_ore.md) | Rare | $80 |
-| [Diamond](../items/diamond.md) | Very rare | $300 |
+| Resource | Rarity | Hardness | Base sell price |
+| --- | --- | ---: | ---: |
+| [Stone](../items/stone.md) | Common | 1.0 | $2 |
+| [Coal](../items/coal.md) | Common | 1.0 | $5 |
+| [Copper Ore](../items/copper_ore.md) | Uncommon | 1.0 | $12 |
+| [Iron Ore](../items/iron_ore.md) | Uncommon | 1.2 | $25 |
+| [Cobalt Ore](../items/cobalt_ore.md) | Rare | 1.5 | $50 |
+| [Gold Ore](../items/gold_ore.md) | Rare | 2.0 | $80 |
+| [Diamond](../items/diamond.md) | Very rare | 3.0 | $300 |
 
-## Pickaxe bonus
+## Pickaxe power
 
-Your equipped pickaxe changes how many items you get from each find.
+Your pickaxe does not change how many items you get from one swing. It sets
+your **mining power**, which decides which ore you can break.
 
-- **Wooden Pickaxe (1.0x):** normal amount.
-- **Stone Pickaxe (1.2x):** a small chance of an extra item.
-- **Iron Pickaxe (1.5x):** often gives an extra item.
-- **Gold Pickaxe (2.0x):** double items.
-- **Diamond Pickaxe (3.0x):** triple items.
+- **Wooden Pickaxe (1.0):** Stone, Coal and Copper Ore.
+- **Stone Pickaxe (1.2):** adds Iron Ore.
+- **Iron Pickaxe (1.5):** adds Cobalt Ore.
+- **Gold Pickaxe (2.0):** adds Gold Ore.
+- **Diamond Pickaxe (3.0):** adds Diamond.
 
 Buy better pickaxes in [the shop](shop.md).
 
@@ -50,4 +54,4 @@ full, you cannot mine. Sell some items with `/sell` to make space.
 - Mine often and sell common items like Stone and Coal to keep space free.
 - Smelt Copper Ore, Iron Ore, and Gold Ore into bars with
   [manufacturing](manufacturing.md) to earn more money.
-- Upgrade your pickaxe in [the shop](shop.md) when you can afford it.
+- Upgrade your pickaxe in [the shop](shop.md) to reach harder ore.

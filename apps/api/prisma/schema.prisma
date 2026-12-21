@@ -61,6 +61,9 @@ enum AuditAction {
   CONFIG_UPDATE
   ADMIN_ACCOUNT_CHANGE
   MANUFACTURING_JOB_CANCEL
+  MINE_CREATE
+  MINE_UPDATE
+  MINE_DISABLE
 }
 
 enum CooldownAction {
@@ -218,6 +221,7 @@ model Item {
   updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz
   inventory   Inventory[]
   miningOps   MiningOperation[]
+  mineDeposits MineDeposit[]
   manufacturingInputs    ManufacturingJob[] @relation("ManufacturingInput")
   manufacturingOutputs   ManufacturingJob[] @relation("ManufacturingOutput")
   manufacturingByproducts ManufacturingJob[] @relation("ManufacturingByproduct")
@@ -377,20 +381,64 @@ model ManufacturingJob {
   @@map("manufacturing_job")
 }
 
+// A mine that players work in. Today one mine is seeded (`starter_mine`).
+// The table, the service and the admin API support more mines. See
+// docs/mining-system.md for the multi-mine plan.
+model Mine {
+  id              String        @id @db.VarChar(64)
+  name            String
+  description     String        @default("")
+  depth           Int           @default(1)
+  cooldownSeconds Int           @default(30) @map("cooldown_seconds")
+  xpPerRoll       Int           @default(10) @map("xp_per_roll")
+  isActive        Boolean       @default(true) @map("is_active")
+  sortOrder       Int           @default(0) @map("sort_order")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  deposits        MineDeposit[]
+  operations      MiningOperation[]
+
+  @@index([isActive])
+  @@map("mine")
+}
+
+// One ore deposit in a mine. `hardness` is the minimum pickaxe power that can
+// break the ore. A successful swing gives `yieldMin` to `yieldMax` units.
+model MineDeposit {
+  id        String   @id @default(uuid()) @db.Uuid
+  mineId    String   @map("mine_id") @db.VarChar(64)
+  itemId    String   @map("item_id") @db.VarChar(64)
+  weight    Int      @default(10)
+  hardness  Float    @default(1)
+  yieldMin  Int      @default(1) @map("yield_min")
+  yieldMax  Int      @default(1) @map("yield_max")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  mine      Mine     @relation(fields: [mineId], references: [id], onDelete: Cascade)
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([mineId, itemId])
+  @@index([itemId])
+  @@map("mine_deposit")
+}
+
 model MiningOperation {
   id        String   @id @default(uuid()) @db.Uuid
   playerId  String   @map("player_id") @db.Uuid
+  mineId    String?  @map("mine_id") @db.VarChar(64)
   itemId    String   @map("item_id") @db.VarChar(64)
   quantity  Int
   xp        Int
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
   player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  mine      Mine?    @relation(fields: [mineId], references: [id], onDelete: SetNull)
   item      Item     @relation(fields: [itemId], references: [id], onDelete: Restrict)
 
   @@index([playerId, createdAt])
   @@index([createdAt])
   @@index([itemId])
+  @@index([mineId, createdAt])
   @@map("mining_operation")
 }
 

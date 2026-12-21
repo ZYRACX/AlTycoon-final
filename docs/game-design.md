@@ -18,49 +18,61 @@ computes an outcome or writes game data directly.
 - Players are created by `/start` in Discord. The dashboard is administrative
   only and does not create players.
 
-## 2. Resources and mining
+## 2. Mines and mining
 
-Mining has a configurable cooldown (default 30 seconds). Each `/mine` operation
-makes 10 weighted rolls. Each roll picks one active catalog item whose
-`obtainedFrom` includes `MINING`, by weight, and adds the equipment-multiplier
-yield to inventory. Item category does not limit which system can include it.
-An item can belong to both mining and exploration. The operation awards `miningXp × 10`
-XP, adds 1 to `totalMined` (one successful `/mine` command), adds the total yield to `totalItemsCollected`, and
-records one `MiningOperation` per mined item. Each successful action also
-creates one durable activity log entry with its timestamp, item quantities,
-and XP for the player's complete mining and exploration history.
+Mining happens in a **mine**. A mine has a name, depth, cooldown, XP per roll
+and a list of ore deposits. The game currently seeds one mine, `starter_mine`
+(Starter Mine, depth 1). The schema, service and admin API already support
+more mines. The full future plan is in `docs/mining-system.md`.
 
-| Item ID | Name | Rarity | Default weight | Sell price |
-| --- | --- | --- | ---: | ---: |
-| `stone` | Stone | Common | 40 | $2 |
-| `coal` | Coal | Common | 25 | $5 |
-| `copper_ore` | Copper Ore | Uncommon | 15 | $12 |
-| `iron_ore` | Iron Ore | Uncommon | 10 | $25 |
-| `gold_ore` | Gold Ore | Rare | 7 | $80 |
-| `cobalt_ore` | Cobalt Ore | Rare | 5 | $50 |
-| `diamond` | Diamond | Very rare | 3 | $300 |
+Mining has a per-mine cooldown (default 30 seconds). Each `/mine` operation
+makes `MINING_ROLLS` (10) weighted rolls on the active deposits of the mine
+that are active items whose `obtainedFrom` includes `MINING`. Each deposit has:
 
-Weights, cooldown and mining XP are stored in `game_config` and editable in the
-dashboard. Admins can add any item from the Items catalog by setting a positive
-weight, or remove it with the Remove button. Removing sets the weight to 0.
-The system updates `Item.obtainedFrom` when the list is saved. On the Items page,
-the `Obtained from` checkboxes set the same value and add or remove the default
-weight 10 in that system. Inactive items are skipped. If
-no active weighted item exists,
-the action is refused with `ACTION_NOT_ALLOWED`. The seeded `mining_weights` row
-comes from the migrations; the `packages/shared` fallback default uses stone 35
-and cobalt_ore 5 (`docs/constants.md` §9).
+- `weight`: its chance to be chosen on a roll.
+- `hardness`: the minimum pickaxe power that can break it.
+- `yieldMin` / `yieldMax`: units from one successful swing.
 
-### Yield and equipment multiplier
+The equipped pickaxe gives the tool power (`miningMultiplier`; `1.0` with no
+pickaxe). If the power is below the ore hardness, the swing fails and breaks
+nothing; the count is returned as `failedSwings`. A successful swing adds a
+whole number between `yieldMin` and `yieldMax` of the ore to inventory. Item
+category does not limit which system can include an item. An item can belong
+to both mining and exploration.
 
-Each of the 10 rolls applies the equipped pickaxe multiplier:
+The operation awards `mine.xpPerRoll × 10` XP (default `10 × 10 = 100`), adds 1
+to `totalMined` (one successful `/mine` command), adds the total yield to
+`totalItemsCollected`, and records one `MiningOperation` per mined item with the
+`mineId`. Each successful action also creates one durable activity log entry
+with its timestamp, item quantities and XP. If no active weighted deposit
+exists, the action is refused with `ACTION_NOT_ALLOWED`. A mine with only ore
+that is too hard for the tool gives 0 items, no `MiningOperation` row, and
+still uses the cooldown and gives XP.
 
-- `1.0x` gives 1 item per roll.
-- Whole multipliers give that many items per roll (`2.0x` = 2, `3.0x` = 3).
-- A fractional multiplier gives the whole part plus a chance of one extra item
-  equal to the fraction (`1.2x` = 1 with a 20% chance of 2).
-- The pickup is atomic: player row lock, cooldown check, capacity check,
-  inventory write, XP/level write, stats and mining logs commit together.
+| Item ID | Name | Rarity | Default weight | Hardness | Yield | Sell price |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `stone` | Stone | Common | 35 | 1.0 | 1-2 | $2 |
+| `coal` | Coal | Common | 25 | 1.0 | 1-2 | $5 |
+| `copper_ore` | Copper Ore | Uncommon | 15 | 1.0 | 1 | $12 |
+| `iron_ore` | Iron Ore | Uncommon | 10 | 1.2 | 1 | $25 |
+| `cobalt_ore` | Cobalt Ore | Rare | 5 | 1.5 | 1 | $50 |
+| `gold_ore` | Gold Ore | Rare | 7 | 2.0 | 1 | $80 |
+| `diamond` | Diamond | Very rare | 3 | 3.0 | 1 | $300 |
+
+Mines and deposits are stored in the `mine` and `mine_deposit` tables and are
+editable in the admin panel. The Mining page edits the default mine: cooldown,
+XP per roll, weights or the full deposit list (weight, hardness, yield). Admins
+can add any item from the Items catalog with a positive weight. On the Items
+page, the `Obtained from` MINING checkbox adds or removes a deposit on the
+default mine (default weight 10, hardness 1.0, yield 1). Saving deposits keeps
+`Item.obtainedFrom` in sync. Inactive items are skipped. The legacy
+`mining_weights` key in `game_config` is not read by the runtime; the
+migration seeds the first mine from it.
+
+### Atomic pickup
+
+The pickup is atomic: player row lock, cooldown check, capacity check,
+inventory write, XP/level write, stats and mining logs commit together.
 
 ### Cooldown
 
@@ -168,13 +180,18 @@ decides every reward and chance.
 
 Required XP for the next level is `xpPerLevelBase × currentLevel`
 (default base 100: 100 XP at level 1, 200 XP at level 2, and so on).
-One mining operation has 10 rolls and gives `10 × miningXp` XP (default 100).
+One mining operation has 10 rolls and gives `10 × xpPerRoll` XP (default 100 from
+`xpPerRoll = 10`).
 Overflow XP carries into the next level and a single action can cross several
 levels.
 
 ## 6. Equipment and shop
 
-| Equipment ID | Name | Price | Multiplier | Required level |
+The pickaxe `miningMultiplier` is the **mining power** of the tool. It is not
+a yield multiplier: a swing breaks an ore only when the power is at least the
+ore hardness (see §2). A missing pickaxe gives power 1.0.
+
+| Equipment ID | Name | Price | Power | Required level |
 | --- | --- | ---: | ---: | ---: |
 | `wooden_pickaxe` | Wooden Pickaxe | Free | 1.0x | 1 |
 | `stone_pickaxe` | Stone Pickaxe | $250 | 1.2x | 1 |
@@ -232,11 +249,16 @@ reach Discord.
 
 Editable in the admin panel, persisted in `game_config`, audited on every
 change: `startingMoney`, `miningCooldownSeconds`, `miningXp`, `xpPerLevelBase`,
-`inventoryCapacity`, `sellMultiplier`, `shopEnabled`, `mining_weights`,
-`exploration_weights` (scrap item weights) and
-`manufacturing_config` (the recipe list: `id`, `inputItemId`, `outputItemId`,
-`inputQuantity`, `outputQuantity`, `durationSeconds`, `byproductItemId`,
-`byproductChancePercent`, `byproductQuantity`, `isActive`).
+`inventoryCapacity`, `sellMultiplier`, `shopEnabled`, `exploration_weights`
+(scrap item weights) and `manufacturing_config` (the recipe list: `id`,
+`inputItemId`, `outputItemId`, `inputQuantity`, `outputQuantity`,
+`durationSeconds`, `byproductItemId`, `byproductChancePercent`,
+`byproductQuantity`, `isActive`).
+
+A mine owns its `cooldownSeconds` and `xpPerRoll`. The settings view and the
+settings update for `miningCooldownSeconds` and `miningXp` are mapped to the
+default mine, so both admin pages stay in sync. `mining_weights` is a legacy
+key that the runtime no longer reads.
 
 ## 11. Rejected cases and error codes
 
@@ -250,12 +272,14 @@ change: `startingMoney`, `miningCooldownSeconds`, `miningXp`, `xpPerLevelBase`,
 | Inventory or stack full | `INVENTORY_FULL` |
 | Equipment already owned | `ALREADY_OWNED` |
 | Unknown or disabled recipe | `NOT_FOUND` |
-| Disabled/unsupported action, active job, job not ready, no active mineable or exploration item, or item with sell price 0 | `ACTION_NOT_ALLOWED` |
-| Duplicate item/equipment id | `ITEM_EXISTS` |
+| Disabled/unsupported action, active job, job not ready, no active mineable or exploration item, disabling the last active mine, or item with sell price 0 | `ACTION_NOT_ALLOWED` |
+| Unknown or inactive mine | `NOT_FOUND` |
+| Duplicate item/equipment/mine id | `ITEM_EXISTS` |
 
 ## 12. Not in the MVP
 
 Player-to-player marketplace listings, item crafting, scrap recycling, energy
 timers, server-specific Discord configuration and guild-level leaderboards are
-not implemented. The Marketplace dashboard page is an explicit empty state, not
-mock data.
+not implemented. Multiple active mines and the mine management screen are
+planned; see `docs/mining-system.md`. The Marketplace dashboard page is an
+explicit empty state, not mock data.

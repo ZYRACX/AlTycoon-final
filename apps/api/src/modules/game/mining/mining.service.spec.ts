@@ -5,9 +5,42 @@ import type { CooldownsService } from "../cooldowns/cooldowns.service";
 import type { GameConfigService } from "../config/game-config.service";
 import type { InventoryService } from "../inventory/inventory.service";
 import { LevelingService } from "../leveling/leveling.service";
-import { MiningService, pickWeighted, rollYield } from "./mining.service";
+import type { MineService } from "../mines/mine.service";
+import {
+  canBreakOre,
+  MiningService,
+  pickWeighted,
+  rollDepositYield,
+} from "./mining.service";
 
 type Fn = ReturnType<typeof jest.fn>;
+
+const STONE_ITEM = {
+  id: "stone",
+  name: "Stone",
+  description: "",
+  category: "RESOURCE" as const,
+  rarity: "COMMON" as const,
+  sellPrice: 2,
+  buyPrice: 5,
+  emojiName: "stone",
+  stackable: true,
+  maxStack: 9999,
+  isActive: true,
+  obtainedFrom: ["MINING"] as const,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+
+const DIAMOND_ITEM = {
+  ...STONE_ITEM,
+  id: "diamond",
+  name: "Diamond",
+  rarity: "VERY_RARE" as const,
+  sellPrice: 300,
+  buyPrice: 600,
+  emojiName: "diamond",
+};
 
 const PLAYER = {
   id: "p1",
@@ -28,7 +61,7 @@ const PLAYER = {
     name: "Stone Pickaxe",
     description: "",
     price: 250,
-    miningMultiplier: 2,
+    miningMultiplier: 1.2,
     requiredLevel: 1,
     isActive: true,
     createdAt: new Date(),
@@ -37,22 +70,37 @@ const PLAYER = {
   stats: null,
 };
 
-const ITEM = {
-  id: "stone",
-  name: "Stone",
-  description: "",
-  category: "RESOURCE" as const,
-  rarity: "COMMON" as const,
-  sellPrice: 2,
-  buyPrice: 5,
-  emojiName: "stone",
-  stackable: true,
-  maxStack: 9999,
-  isActive: true,
-  obtainedFrom: ["MINING"] as const,
-  createdAt: new Date(),
-  updatedAt: new Date(),
+const STONE_DEPOSIT = {
+  itemId: "stone",
+  weight: 100,
+  hardness: 1,
+  yieldMin: 1,
+  yieldMax: 1,
+  item: STONE_ITEM,
 };
+
+const DIAMOND_DEPOSIT = {
+  itemId: "diamond",
+  weight: 100,
+  hardness: 3,
+  yieldMin: 1,
+  yieldMax: 1,
+  item: DIAMOND_ITEM,
+};
+
+function makeMine(deposits: unknown[] = [STONE_DEPOSIT]) {
+  return {
+    id: "starter_mine",
+    name: "Starter Mine",
+    description: "",
+    depth: 1,
+    cooldownSeconds: 30,
+    xpPerRoll: 10,
+    isActive: true,
+    sortOrder: 0,
+    deposits,
+  };
+}
 
 function makeTx(player: unknown = PLAYER) {
   return {
@@ -61,16 +109,19 @@ function makeTx(player: unknown = PLAYER) {
       findUnique: jest.fn(async () => player),
       update: jest.fn(async () => ({})),
     },
-    item: { findMany: jest.fn(async () => [ITEM]) },
     playerStats: { upsert: jest.fn(async () => ({ totalMined: 10 })) },
     miningOperation: { create: jest.fn(async () => ({})) },
+    playerActivityLog: { create: jest.fn(async () => ({})) },
   };
 }
 
 function makeService(
   tx: ReturnType<typeof makeTx>,
-  consume: Fn = jest.fn(async () => new Date("2026-12-15T10:00:30.000Z")),
-  addItemTx: Fn = jest.fn(async () => 2),
+  options: {
+    mine?: ReturnType<typeof makeMine>;
+    consume?: Fn;
+    addItemTx?: Fn;
+  } = {},
 ) {
   const prisma = {
     $transaction: jest.fn(async (fn: (client: unknown) => Promise<unknown>) => fn(tx)),
@@ -86,19 +137,26 @@ function makeService(
         sellMultiplier: 1,
         shopEnabled: true,
       },
-      weights: { stone: 100 },
     })),
   };
+  const consume = options.consume ?? jest.fn(async () => new Date("2026-12-15T10:00:30.000Z"));
+  const addItemTx = options.addItemTx ?? jest.fn(async () => 2);
   const cooldowns = { consume };
   const inventory = { addItemTx };
+  const mines = {
+    resolveActiveMine: jest.fn(async () => options.mine ?? makeMine()),
+    resolveConfigMine: jest.fn(async () => ({ ...makeMine(), deposits: [] })),
+    updateMine: jest.fn(async () => ({})),
+  };
   const service = new MiningService(
     prisma as unknown as PrismaService,
     config as unknown as GameConfigService,
     cooldowns as unknown as CooldownsService,
     inventory as unknown as InventoryService,
     new LevelingService(),
+    mines as unknown as MineService,
   );
-  return { service, consume, addItemTx };
+  return { service, consume, addItemTx, mines, config };
 }
 
 async function catchError(run: () => Promise<unknown>): Promise<unknown> {
@@ -122,104 +180,83 @@ describe("mining helpers", () => {
     expect(pickWeighted([["stone", 1], ["diamond", 9]], () => 0.05)).toBe("stone");
   });
 
-  it("gives one ore at 1x and three at 3x", () => {
-    expect(rollYield(1, () => 0.99)).toBe(1);
-    expect(rollYield(3, () => 0.99)).toBe(3);
+  it("rolls a yield inside the deposit range", () => {
+    expect(rollDepositYield(1, 1, () => 0.99)).toBe(1);
+    expect(rollDepositYield(1, 2, () => 0)).toBe(1);
+    expect(rollDepositYield(1, 2, () => 0.99)).toBe(2);
   });
 
-  it("gives a chance of one extra ore for a fractional multiplier", () => {
-    expect(rollYield(1.2, () => 0.1)).toBe(2);
-    expect(rollYield(1.2, () => 0.9)).toBe(1);
-  });
-});
-
-describe("MiningService.updateConfig", () => {
-  it("accepts any catalog item with a weight above zero", async () => {
-    const resources = [
-      { id: "stone", name: "Stone", rarity: "COMMON" as const, emojiName: "stone", isActive: true, obtainedFrom: ["MINING"] },
-      { id: "scrap_metal", name: "Scrap Metal", rarity: "COMMON" as const, emojiName: "scrap_metal", isActive: true, obtainedFrom: ["MINING"] },
-    ];
-    const prisma = {
-      item: { findMany: jest.fn(async () => resources) },
-    };
-    const config = {
-      load: jest.fn(),
-      updateMiningConfig: jest.fn(async () => ({})),
-    };
-    const service = new MiningService(
-      prisma as unknown as PrismaService,
-      config as unknown as GameConfigService,
-      {} as CooldownsService,
-      {} as InventoryService,
-      new LevelingService(),
-    );
-    const actor = { id: "a1", username: "admin", role: "OWNER" as const };
-
-    await service.updateConfig(
-      { weights: { stone: 5, scrap_metal: 3, iron_bar: 0 } },
-      actor,
-    );
-
-    expect(config.updateMiningConfig).toHaveBeenCalledWith(
-      { weights: { stone: 5, scrap_metal: 3 } },
-      actor,
-      resources,
-    );
+  it("breaks an ore only when the pickaxe power reaches its hardness", () => {
+    expect(canBreakOre(1, 1)).toBe(true);
+    expect(canBreakOre(1.2, 1.2)).toBe(true);
+    expect(canBreakOre(1, 1.2)).toBe(false);
   });
 });
 
 describe("MiningService.mine", () => {
-  it("asks the database for active items that belong to mining", async () => {
-    const tx = makeTx();
-    const { service } = makeService(tx);
-
-    await service.mine("p1", NOW, () => 0.1);
-
-    expect(tx.item.findMany).toHaveBeenCalledWith({
-      where: {
-        id: { in: ["stone"] },
-        isActive: true,
-        obtainedFrom: { has: "MINING" },
-      },
-    });
-  });
-
-  it("mines ten weighted drops, applies the pickaxe multiplier and awards XP", async () => {
+  it("uses the active mine cooldown, XP and ore list", async () => {
     const tx = makeTx();
     const { service, consume, addItemTx } = makeService(tx);
 
     const result = await service.mine("p1", NOW, () => 0.1);
 
-    expect(result.items).toEqual([{ item: expect.objectContaining({ id: "stone" }), quantity: 20 }]);
-    expect(result.quantity).toBe(20);
+    expect(result.mineId).toBe("starter_mine");
+    expect(result.mineName).toBe("Starter Mine");
+    expect(result.items).toEqual([{ item: expect.objectContaining({ id: "stone" }), quantity: 10 }]);
+    expect(result.quantity).toBe(10);
+    expect(result.failedSwings).toBe(0);
     expect(result.xpGained).toBe(100);
-    expect(result.xp).toBe(0);
-    expect(result.level).toBe(2);
-    expect(result.leveledUp).toBe(true);
     expect(result.totalMined).toBe(10);
-    expect(consume).toHaveBeenCalledTimes(1);
+    expect(consume).toHaveBeenCalledWith(expect.anything(), "p1", "MINING", NOW, 30);
     expect(addItemTx).toHaveBeenCalledTimes(1);
-    expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", ITEM, 20, 100);
-    const calls = tx.player.update.mock.calls as unknown as [
-      { data: { xp: number; level: number; lastActiveAt: Date } },
-    ][];
-    expect(calls[0]?.[0]?.data).toEqual({ xp: 0, level: 2, lastActiveAt: NOW });
-    expect(tx.miningOperation.create).toHaveBeenCalledTimes(1);
+    expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", STONE_ITEM, 10, 100);
     expect(tx.miningOperation.create).toHaveBeenCalledWith({
-      data: { playerId: "p1", itemId: "stone", quantity: 20, xp: 100, createdAt: NOW },
+      data: {
+        playerId: "p1",
+        mineId: "starter_mine",
+        itemId: "stone",
+        quantity: 10,
+        xp: 100,
+        createdAt: NOW,
+      },
     });
   });
 
-  it("levels up when the XP passes the threshold", async () => {
-    const tx = makeTx({ ...PLAYER, xp: 95 });
-    const { service } = makeService(tx);
+  it("fails swings on ore harder than the equipped pickaxe", async () => {
+    const tx = makeTx();
+    const { service, addItemTx } = makeService(tx, {
+      mine: makeMine([DIAMOND_DEPOSIT]),
+    });
 
     const result = await service.mine("p1", NOW, () => 0.1);
 
-    expect(result.level).toBe(2);
+    expect(result.items).toEqual([]);
+    expect(result.quantity).toBe(0);
+    expect(result.failedSwings).toBe(10);
+    expect(addItemTx).not.toHaveBeenCalled();
+    expect(result.xpGained).toBe(100);
+    expect(tx.miningOperation.create).not.toHaveBeenCalled();
+  });
+
+  it("breaks harder ore with a stronger pickaxe and uses the deposit yield", async () => {
+    const tx = makeTx({
+      ...PLAYER,
+      xp: 95,
+      currentEquipment: { ...PLAYER.currentEquipment, miningMultiplier: 3 },
+    });
+    const diamond = { ...DIAMOND_DEPOSIT, yieldMin: 1, yieldMax: 2 };
+    const { service, addItemTx } = makeService(tx, { mine: makeMine([diamond]) });
+
+    const result = await service.mine("p1", NOW, () => 0.99);
+
+    expect(result.failedSwings).toBe(0);
+    expect(result.quantity).toBe(20);
+    expect(result.items).toEqual([
+      { item: expect.objectContaining({ id: "diamond" }), quantity: 20 },
+    ]);
     expect(result.leveledUp).toBe(true);
-    expect(result.xp).toBe(95);
-    expect(result.xpToNext).toBe(200);
+    expect(result.level).toBe(2);
+    expect(addItemTx).toHaveBeenCalledWith(expect.anything(), "p1", DIAMOND_ITEM, 20, 100);
   });
 
   it("passes a cooldown error through and adds nothing", async () => {
@@ -227,17 +264,13 @@ describe("MiningService.mine", () => {
     const consume = jest.fn(async () => {
       throw new AppError("COOLDOWN_ACTIVE", "Wait 30 seconds.");
     });
-    const { service, addItemTx } = makeService(tx, consume);
+    const { service, addItemTx } = makeService(tx, { consume });
 
     const error = await catchError(() => service.mine("p1", NOW, () => 0.1));
 
     expect((error as AppError).code).toBe("COOLDOWN_ACTIVE");
     expect(addItemTx).not.toHaveBeenCalled();
     expect(tx.miningOperation.create).not.toHaveBeenCalled();
-  });
-
-  it("ignores resources with zero weight", async () => {
-    expect(() => pickWeighted([["stone", 0]], () => 0.5)).toThrow(AppError);
   });
 
   it("refuses a banned player before mining", async () => {
@@ -248,5 +281,119 @@ describe("MiningService.mine", () => {
 
     expect((error as AppError).code).toBe("ACCOUNT_BANNED");
     expect(consume).not.toHaveBeenCalled();
+  });
+
+  it("refuses a mine with no active source item", async () => {
+    const tx = makeTx();
+    const inactive = { ...STONE_DEPOSIT, item: { ...STONE_ITEM, isActive: false } };
+    const { service, consume } = makeService(tx, { mine: makeMine([inactive]) });
+
+    const error = await catchError(() => service.mine("p1", NOW, () => 0.1));
+
+    expect((error as AppError).code).toBe("ACTION_NOT_ALLOWED");
+    expect(consume).not.toHaveBeenCalled();
+  });
+});
+
+describe("MiningService.updateConfig", () => {
+  it("stores cooldown, XP and weights on the mine and keeps deposit hardness", async () => {
+    const resources = [
+      { id: "stone", name: "Stone", rarity: "COMMON" as const, emojiName: "stone", isActive: true, obtainedFrom: ["MINING"] },
+      { id: "scrap_metal", name: "Scrap Metal", rarity: "COMMON" as const, emojiName: "scrap_metal", isActive: true, obtainedFrom: ["MINING"] },
+      { id: "iron_bar", name: "Iron Bar", rarity: "UNCOMMON" as const, emojiName: "iron_bar", isActive: true, obtainedFrom: ["MINING"] },
+    ];
+    const prisma = {
+      $transaction: jest.fn(async (fn: (client: unknown) => Promise<unknown>) => fn({})),
+      item: { findMany: jest.fn(async () => resources) },
+    };
+    const mine = {
+      ...makeMine(),
+      deposits: [
+        {
+          itemId: "stone",
+          weight: 35,
+          hardness: 2.5,
+          yieldMin: 2,
+          yieldMax: 3,
+          item: STONE_ITEM,
+        },
+      ],
+    };
+    const mines = {
+      resolveConfigMine: jest.fn(async () => mine),
+      updateMine: jest.fn(async () => mine),
+      defaultMine: jest.fn(),
+    };
+    const service = new MiningService(
+      prisma as unknown as PrismaService,
+      {} as GameConfigService,
+      {} as CooldownsService,
+      {} as InventoryService,
+      new LevelingService(),
+      mines as unknown as MineService,
+    );
+    const actor = { id: "a1", username: "admin", role: "OWNER" as const };
+
+    await service.updateConfig(
+      { cooldownSeconds: 45, miningXp: 20, weights: { stone: 5, scrap_metal: 3, iron_bar: 0 }, reason: "tune" },
+      actor,
+    );
+    expect(mines.updateMine).toHaveBeenCalledWith(
+      "starter_mine",
+      {
+        cooldownSeconds: 45,
+        xpPerRoll: 20,
+        deposits: [
+          { itemId: "stone", weight: 5, hardness: 2.5, yieldMin: 2, yieldMax: 3 },
+          { itemId: "scrap_metal", weight: 3, hardness: 1, yieldMin: 1, yieldMax: 1 },
+        ],
+        reason: "tune",
+      },
+      actor,
+    );
+  });
+
+  it("accepts a full deposit list with hardness and yield range", async () => {
+    const resources = [
+      { id: "diamond", name: "Diamond", rarity: "VERY_RARE" as const, emojiName: "diamond", isActive: true, obtainedFrom: ["MINING"] },
+    ];
+    const prisma = {
+      $transaction: jest.fn(async (fn: (client: unknown) => Promise<unknown>) => fn({})),
+      item: { findMany: jest.fn(async () => resources) },
+    };
+    const mine = { ...makeMine(), deposits: [] };
+    const mines = {
+      resolveConfigMine: jest.fn(async () => mine),
+      updateMine: jest.fn(async () => mine),
+      defaultMine: jest.fn(),
+    };
+    const service = new MiningService(
+      prisma as unknown as PrismaService,
+      {} as GameConfigService,
+      {} as CooldownsService,
+      {} as InventoryService,
+      new LevelingService(),
+      mines as unknown as MineService,
+    );
+    const actor = { id: "a1", username: "admin", role: "OWNER" as const };
+
+    await service.updateConfig(
+      {
+        deposits: [
+          { itemId: "diamond", weight: 4, hardness: 3, yieldMin: 1, yieldMax: 2 },
+          { itemId: "not_in_catalog", weight: 1, hardness: 1, yieldMin: 1, yieldMax: 1 },
+        ],
+      },
+      actor,
+    );
+    expect(mines.updateMine).toHaveBeenCalledWith(
+      "starter_mine",
+      {
+        cooldownSeconds: undefined,
+        xpPerRoll: undefined,
+        deposits: [{ itemId: "diamond", weight: 4, hardness: 3, yieldMin: 1, yieldMax: 2 }],
+      },
+      actor,
+    );
   });
 });

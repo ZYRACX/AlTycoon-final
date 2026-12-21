@@ -4,7 +4,7 @@ Use `/shop` to see all pickaxes and open the shop menu.
 
 ## Pickaxes
 
-| Pickaxe | Price | Yield bonus | Required level |
+| Pickaxe | Price | Mining power | Required level |
 | --- | ---: | ---: | ---: |
 | [Wooden Pickaxe](../equipment/wooden_pickaxe.md) | Free (starter) | 1.0x | 1 |
 | [Stone Pickaxe](../equipment/stone_pickaxe.md) | $250 | 1.2x | 1 |
@@ -24,15 +24,18 @@ All pickaxes in the shop currently need level 1.
 You can own every pickaxe and switch between them from the shop. Pickaxes
 never break.
 
-## Yield bonus
+## Mining power
 
-A better pickaxe gives you more items from each find.
+A better pickaxe lets you break harder ore. A swing works only when your power
+is at least the ore hardness.
 
-- **1.0x:** normal amount.
-- **1.2x:** mostly normal, with a chance of one extra item.
-- **1.5x:** often gives one extra item.
-- **2.0x:** double items.
-- **3.0x:** triple items.
+- **1.0:** Stone, Coal and Copper Ore.
+- **1.2:** adds Iron Ore.
+- **1.5:** adds Cobalt Ore.
+- **2.0:** adds Gold Ore.
+- **3.0:** adds Diamond.
+
+See [Mining](mining.md) for the hardness of each ore.
 
 ## Shop closed
 

@@ -110,8 +110,9 @@ Indexes: `category`, `rarity`, `is_active`.
 ### game_config
 
 `id uuid pk`, `key text unique`, `value jsonb`. Settings keys are in
-`GAME_SETTING_KEYS` plus `mining_weights`, `exploration_weights` and
-`manufacturing_config`.
+`GAME_SETTING_KEYS` plus `exploration_weights` and `manufacturing_config`.
+`mining_weights` is a legacy key from earlier migrations; the runtime no
+longer reads it. The mine tables below hold the ore lists.
 
 ### audit_log
 
@@ -127,10 +128,45 @@ to user, so history survives account deletion. Indexes: `created_at`,
 `EXPLORATION`), `expires_at timestamptz`. Unique `(player_id, action)`. Index
 `expires_at`.
 
+### mine and mine_deposit (migration `mining_mine_system`)
+
+A mine holds its own cooldown, XP per roll and ore list. The migration seeds
+one mine, `starter_mine`, from the old `mining_weights` and mining settings.
+The schema supports more mines; see `docs/mining-system.md`.
+
+| mine column | Type | Notes |
+| --- | --- | --- |
+| id | varchar(64) pk | slug, e.g. `starter_mine` |
+| name | text | mine name |
+| description | text | default `''` |
+| depth | int | default 1 |
+| cooldown_seconds | int | default 30 |
+| xp_per_roll | int | default 10; one operation has 10 rolls |
+| is_active | boolean | default true; last active mine cannot be disabled |
+| sort_order | int | default 0; order for the default mine lookup |
+
+Index: `is_active`.
+
+| mine_deposit column | Type | Notes |
+| --- | --- | --- |
+| id | uuid pk | |
+| mine_id | varchar(64) fk mine cascade | |
+| item_id | varchar(64) fk item restrict | |
+| weight | int | default 10; chance on a roll |
+| hardness | double precision | default 1; minimum pickaxe power that breaks the ore |
+| yield_min, yield_max | int | default 1; units from one successful swing |
+
+Unique `(mine_id, item_id)`. Index `item_id`. The migration sets hardness per
+ore (stone, coal, copper_ore 1.0; iron_ore 1.2; cobalt_ore 1.5; gold_ore 2.0;
+diamond 3.0) and keeps the saved `mining_weights` values; a fallback list is
+used when no weights exist.
+
 ### mining_operation
 
-`id uuid pk`, `player_id fk cascade`, `item_id fk restrict`, `quantity int`,
-`xp int`. Indexes: `(player_id, created_at)`, `created_at`, `item_id`.
+`id uuid pk`, `player_id fk cascade`, `mine_id varchar(64) null fk mine set
+null`, `item_id fk restrict`, `quantity int`, `xp int`. Indexes:
+`(player_id, created_at)`, `created_at`, `item_id`, `(mine_id, created_at)`.
+Existing rows are backfilled to `starter_mine`.
 
 ### player_activity_log (migration `player_activity_log`)
 

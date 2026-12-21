@@ -10,6 +10,7 @@ import { InventoryService } from "./inventory/inventory.service";
 import { ItemsService } from "./items/items.service";
 import { LevelingService } from "./leveling/leveling.service";
 import { ManufacturingService } from "./manufacturing/manufacturing.service";
+import { MineService } from "./mines/mine.service";
 import { MiningService } from "./mining/mining.service";
 import { PlayersService } from "./players/players.service";
 import { GameGateway } from "./game.gateway";
@@ -29,6 +30,7 @@ import { GameGateway } from "./game.gateway";
     EconomyService,
     EquipmentService,
     PlayersService,
+    MineService,
     MiningService,
     ManufacturingService,
     ExplorationService,
@@ -43,6 +45,7 @@ import { GameGateway } from "./game.gateway";
     EconomyService,
     EquipmentService,
     PlayersService,
+    MineService,
     MiningService,
     ManufacturingService,
     ExplorationService,

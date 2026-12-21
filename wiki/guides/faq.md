@@ -11,11 +11,13 @@ into bars with `/manufacture`. Bars sell for more money than the ore.
 
 ## Why can I not mine?
 
-There are two common reasons:
+There are three common reasons:
 
 - **Cooldown:** You mined too recently. Wait for the time shown by the bot.
 - **Full inventory:** Your inventory has 100 items. Sell some items with
   `/sell` to make space.
+- **Ore too hard:** Your pickaxe power is lower than the ore hardness. Some
+  swings fail and find nothing. Buy a better pickaxe in `/shop`.
 
 ## Why can I not collect my bars?
 

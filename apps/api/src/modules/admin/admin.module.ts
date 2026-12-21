@@ -11,6 +11,7 @@ import { AdminExplorationController } from "./admin-exploration.controller";
 import { AdminInventoryController } from "./admin-inventory.controller";
 import { AdminItemsController } from "./admin-items.controller";
 import { AdminManufacturingController } from "./admin-manufacturing.controller";
+import { AdminMinesController } from "./admin-mines.controller";
 import { AdminMiningController } from "./admin-mining.controller";
 import { AdminPlayersController } from "./admin-players.controller";
 import { AdminSettingsController } from "./admin-settings.controller";
@@ -34,6 +35,7 @@ import { AdminDashboardController } from "./admin-dashboard.controller";
     AdminItemsController,
     AdminInventoryController,
     AdminEconomyController,
+    AdminMinesController,
     AdminMiningController,
     AdminExplorationController,
     AdminManufacturingController,

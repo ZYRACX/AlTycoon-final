@@ -88,6 +88,8 @@ pnpm dev                            # web on 127.0.0.1:5173, api on 127.0.0.1:30
 pnpm bot                            # build and start apps/discord-bot
 pnpm typecheck                      # tsc --noEmit in every workspace
 pnpm test                           # unit tests
+pnpm verify                         # shared build, Prisma validate, typecheck, tests
+pnpm hooks:install                  # run pnpm verify on every git push
 pnpm lint
 pnpm build
 ```

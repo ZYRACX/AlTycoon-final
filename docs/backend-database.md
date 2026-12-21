@@ -32,10 +32,15 @@ must occur inside that write's transaction when consistency requires it.
 The MVP uses domain service methods rather than a generic `/actions` engine.
 The following game changes use one PostgreSQL transaction per operation:
 
-- Mining locks the player row, checks account/cooldown/resource availability,
-  makes ten weighted rolls, adds inventory, updates XP/level/stats and records
-  the mining operations and one `player_activity_log` row with item snapshots
-  and XP earned.
+- Mining resolves one active mine (the default mine, or the given `mineId`),
+  locks the player row, checks account/cooldown/resource availability, makes
+  `MINING_ROLLS` weighted rolls on the mine deposits, fails swings on ore that
+  is harder than the equipped pickaxe power, adds the yield to inventory,
+  updates XP/level/stats and records the mining operations with `mineId` and
+  one `player_activity_log` row with item snapshots and XP earned.
+- Mine changes (create, update, disable) lock through one transaction, validate
+  the deposit catalog items, keep `item.obtained_from` in sync with active mine
+  deposits and write a `MINE_CREATE`, `MINE_UPDATE` or `MINE_DISABLE` audit row.
 - Exploration locks the player row, checks account/cooldown/resource
   availability, makes ten weighted rolls, adds the rewards, updates XP/level/stats and writes one
   `player_activity_log` row atomically.

@@ -172,8 +172,25 @@ Web (`apps/web/.env`):
 | Name | Value | Meaning |
 | --- | --- | --- |
 | `STARTING_MONEY` / `STARTING_LEVEL` / `STARTING_XP` | `100` / `1` / `0` | new player defaults |
-| `MINING_COOLDOWN_S` | `30` | default mining cooldown |
+| `MINING_COOLDOWN_S` | `30` | default mine cooldown |
+| `MINING_ROLLS` | `10` | weighted swings per mining operation |
 | `MINING_XP` | `10` | default XP per mining roll; one operation has 10 rolls |
+| `DEFAULT_MINE_ID` | `starter_mine` | id of the first seeded mine |
+| `DEFAULT_MINE_NAME` | `Starter Mine` | name of the first seeded mine |
+| `DEFAULT_MINE_DESCRIPTION` | text | description of the first seeded mine |
+| `DEFAULT_MINE_DEPOSITS` | stone 35 (1.0, 1-2), coal 25 (1.0, 1-2), copper_ore 15 (1.0, 1), iron_ore 10 (1.2, 1), cobalt_ore 5 (1.5, 1), gold_ore 7 (2.0, 1), diamond 3 (3.0, 1) | fallback deposit list (item, weight, hardness, yield range) used in `packages/shared` |
+| `MAX_MINE_DEPOSITS` | `100` | most deposits in one mine |
+| `MAX_MINING_WEIGHTS` | `100` | most resource weights in the exploration config |
+| `MINE_ID_MAX` | `32` | longest mine id |
+| `MINE_NAME_MAX` | `80` | longest mine name |
+| `MINE_DESCRIPTION_MAX` | `500` | longest mine description |
+| `MINE_DEPTH_MIN` / `MINE_DEPTH_MAX` | `1` / `1000` | mine depth range |
+| `MINE_SORT_ORDER_MAX` | `10000` | largest mine sort order (default order for multi-mine) |
+| `MINE_WEIGHT_MAX` | `1000000` | largest deposit weight |
+| `MINE_HARDNESS_MIN` / `MINE_HARDNESS_MAX` | `0.1` / `100` | deposit hardness range; same scale as pickaxe power |
+| `MINE_DEPOSIT_WEIGHT_DEFAULT` | `10` | weight for a deposit added from the Items page |
+| `MINE_DEPOSIT_HARDNESS_DEFAULT` | `1` | hardness for a new deposit |
+| `MINE_DEPOSIT_YIELD_MIN_DEFAULT` / `MINE_DEPOSIT_YIELD_MAX_DEFAULT` | `1` / `1` | yield range for a new deposit |
 | `XP_PER_LEVEL_BASE` | `100` | required XP = base × current level |
 | `INVENTORY_CAPACITY` | `100` | default total units |
 | `INVENTORY_CAPACITY_UPGRADES` | `+50 for $500 + 25 Scrap Metal; +50 for $1,500 + 25 Iron Ore; +100 for $5,000 + 20 Copper Bars` | three personal inventory capacity upgrades |
@@ -189,16 +206,14 @@ Web (`apps/web/.env`):
 | `DISCORD_STATUS_STALE_MS` | `90000` | no report for this long = bot shown as disconnected |
 | `DISCORD_COMMANDS` | `start`, `profile`, `mine`, `explore`, `manufacture`, `inventory`, `sell`, `shop`, `leaderboard`, `status` | slash commands shown on the admin page |
 | `ADMIN_ROLES` | `OWNER`, `ADMINISTRATOR`, `MODERATOR`, `VIEWER` | admin roles |
-| `GAME_SETTING_KEYS` | `starting_money`, `mining_cooldown_seconds`, `mining_xp`, `xp_per_level_base`, `inventory_capacity`, `sell_multiplier`, `shop_enabled` | config keys |
+| `GAME_SETTING_KEYS` | `starting_money`, `mining_cooldown_seconds`, `mining_xp`, `xp_per_level_base`, `inventory_capacity`, `sell_multiplier`, `shop_enabled` | config keys; mining cooldown/XP are mapped to the default mine. `mining_weights` is a legacy key |
 | `GAME_SETTING_DEFAULTS` | values from `STARTING_MONEY` .. `SELL_MULTIPLIER`, `shopEnabled: true` | fallback settings when a `game_config` row is missing |
-| `MINING_WEIGHTS_KEY` | `mining_weights` | `game_config` key for mining weights |
 | `EXPLORATION_COOLDOWN_S` | `60` | default exploration cooldown |
 | `EXPLORATION_XP` | `10` | XP per exploration roll; one exploration has 10 rolls |
 | `EXPLORATION_ROLLS` | `10` | weighted rolls per exploration |
 | `EXPLORATION_WEIGHTS_KEY` | `exploration_weights` | `game_config` key for exploration weights |
 | `DEFAULT_EXPLORATION_WEIGHTS` | stone 20, scrap_metal 50, shattered_glass 30, broken_bulb 20 | initial exploration weights when no saved list exists |
 | `DEFAULT_SYSTEM_ITEM_WEIGHT` | `10` | weight an item gets when a system is added to its `obtainedFrom` |
-| `DEFAULT_MINING_WEIGHTS` | stone 35, coal 25, copper_ore 15, iron_ore 10, cobalt_ore 5, gold_ore 7, diamond 3 | fallback reward weights in `packages/shared` |
 | `MANUFACTURING_CONFIG_KEY` | `manufacturing_config` | `game_config` key for manufacturing |
 | `MANUFACTURING_DEFAULT_RECIPES` | `pure_iron` (60 s, 25% coal), `pure_copper` (90 s, 20% coal), `pure_gold` (120 s, 10% coal) | default manufacturing recipes |
 | `MANUFACTURING_RECIPES_MAX` | `50` | most recipes in the config |
@@ -214,14 +229,13 @@ Web (`apps/web/.env`):
 | `ITEM_MAX_STACK_MAX` | `1000000` | largest configured stack |
 | `ITEM_PRICE_MAX` | `1000000000` | largest item price and admin balance amount |
 | `MAX_MONEY` | `2147483647` | PostgreSQL Int maximum for balances, transactions and sale totals |
-| `EQUIPMENT_MULTIPLIER_MIN` / `EQUIPMENT_MULTIPLIER_MAX` | `0.1` / `100` | pickaxe multiplier range |
+| `EQUIPMENT_MULTIPLIER_MIN` / `EQUIPMENT_MULTIPLIER_MAX` | `0.1` / `100` | pickaxe power range (breaks ore when power >= ore hardness) |
 | `EQUIPMENT_LEVEL_MAX` | `10000` | largest required level |
-| `MAX_MINING_WEIGHTS` | `100` | most resource weights in the mining config |
 | `ITEM_CATEGORIES` | `RESOURCE`, `MATERIAL`, `TOOL`, `MISC` | item categories |
 | `ITEM_SOURCES` | `MINING`, `EXPLORATION` | systems that can give an item; an item can have both |
 | `ITEM_RARITIES` | `COMMON`, `UNCOMMON`, `RARE`, `VERY_RARE`, `LEGENDARY` | item rarities |
 | `TRANSACTION_TYPES` | `REGISTRATION`, `SELL`, `PURCHASE`, `ADMIN_ADJUSTMENT` | transaction types |
-| `AUDIT_ACTIONS` | `BALANCE_ADJUSTMENT`, `ITEM_GRANT`, `ITEM_REMOVE`, `ITEM_CREATE`, `ITEM_UPDATE`, `ITEM_DISABLE`, `PLAYER_RESTRICT`, `PLAYER_UNRESTRICT`, `PLAYER_UPDATE`, `EQUIPMENT_CREATE`, `EQUIPMENT_UPDATE`, `EQUIPMENT_DISABLE`, `CONFIG_UPDATE`, `ADMIN_ACCOUNT_CHANGE`, `MANUFACTURING_JOB_CANCEL` | audit log actions |
+| `AUDIT_ACTIONS` | `BALANCE_ADJUSTMENT`, `ITEM_GRANT`, `ITEM_REMOVE`, `ITEM_CREATE`, `ITEM_UPDATE`, `ITEM_DISABLE`, `PLAYER_RESTRICT`, `PLAYER_UNRESTRICT`, `PLAYER_UPDATE`, `EQUIPMENT_CREATE`, `EQUIPMENT_UPDATE`, `EQUIPMENT_DISABLE`, `CONFIG_UPDATE`, `ADMIN_ACCOUNT_CHANGE`, `MANUFACTURING_JOB_CANCEL`, `MINE_CREATE`, `MINE_UPDATE`, `MINE_DISABLE` | audit log actions |
 | `ITEM_EMOJIS` | mapping from `stone`, `coal`, `copper_ore`, `cobalt_ore`, `iron_ore`, `gold_ore`, `diamond`, `iron_bar`, `copper_bar`, `gold_bar`, `scrap_metal`, `shattered_glass`, `broken_bulb` to emoji names | game item to emoji name |
 | `EQUIPMENT_EMOJIS` | mapping from the five pickaxe ids to emoji names | equipment to emoji name |
 | `FALLBACK_EMOJIS` | Unicode fallback for every name in `ITEM_EMOJIS` and `EQUIPMENT_EMOJIS` | plain emoji when a custom emoji is missing |

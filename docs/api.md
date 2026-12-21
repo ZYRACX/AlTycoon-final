@@ -512,13 +512,22 @@ Role column. Responses use the shared types in `packages/shared/src/types`.
 | GET | `/admin/economy/config` | any | current `GameSettingsView` |
 | PATCH | `/admin/economy/config` | OWNER, ADMINISTRATOR | `{ startingMoney?, sellMultiplier?, shopEnabled?, reason? }` |
 
-### Mining and equipment
+### Mines, mining and equipment
+
+A mine is a first-class object. Today one mine (`starter_mine`) is seeded. The
+/mines routes manage every mine; `/admin/mining/config` edits the default mine.
+See `docs/mining-system.md` for the multi-mine plan.
 
 | Method | Path | Role | Notes |
 | --- | --- | --- | --- |
-| GET | `/admin/mining/config` | any | cooldown, mining XP, weights, full item catalog list with `obtainedFrom` |
-| PATCH | `/admin/mining/config` | OWNER, ADMINISTRATOR | `{ cooldownSeconds?, miningXp?, weights?, reason? }`; weights above zero add `MINING` to the item, missing items lose it |
-| GET | `/admin/mining/statistics` | any | total operations, distribution, recent operations |
+| GET | `/admin/mines` | any | `{ mines: MineView[] }`; each mine has its deposits (`itemId`, `itemName`, `emojiName`, `weight`, `hardness`, `yieldMin`, `yieldMax`) |
+| GET | `/admin/mines/:id` | any | one `MineView`; unknown id gives `404 NOT_FOUND` |
+| POST | `/admin/mines` | OWNER, ADMINISTRATOR | `{ id, name, description?, depth?, cooldownSeconds?, xpPerRoll?, isActive?, sortOrder?, deposits?, reason? }`; audited as `MINE_CREATE`; duplicate id gives `409 ITEM_EXISTS` |
+| PATCH | `/admin/mines/:id` | OWNER, ADMINISTRATOR | any of the create fields with `deposits` (full list, replaces the mine deposits) and `reason?`; audited as `MINE_UPDATE`; disabling the last active mine gives `409 ACTION_NOT_ALLOWED` |
+| DELETE | `/admin/mines/:id` | OWNER, ADMINISTRATOR | soft disable; query `reason?`; audited as `MINE_DISABLE`; the last active mine cannot be disabled |
+| GET | `/admin/mining/config` | any | default mine: `mineId`, `mineName`, `depth`, `cooldownSeconds`, `miningXp` (XP per roll), `weights` (derived), `deposits`, full item catalog list with `obtainedFrom` |
+| PATCH | `/admin/mining/config` | OWNER, ADMINISTRATOR | `{ mineId?, cooldownSeconds?, miningXp?, weights?, deposits?, reason? }`; `weights` keeps existing hardness/yield and adds `MINING` to items above zero; `deposits` sets the full list with `{ itemId, weight, hardness, yieldMin, yieldMax }` |
+| GET | `/admin/mining/statistics` | any | total operations, distribution, recent operations; optional `mineId` filter |
 | GET | `/admin/exploration/config` | any | cooldown, exploration XP (total per action), weights, full item catalog list with `obtainedFrom` |
 | PATCH | `/admin/exploration/config` | OWNER, ADMINISTRATOR | `{ weights?, reason? }`; weights above zero add `EXPLORATION` to the item, missing items lose it |
 | GET | `/admin/manufacturing/config` | any | current `ManufacturingConfigView` with the recipe list |
@@ -542,10 +551,11 @@ Role column. Responses use the shared types in `packages/shared/src/types`.
 | GET | `/admin/settings` | any | current `GameSettingsView` |
 | PATCH | `/admin/settings` | OWNER, ADMINISTRATOR | any setting field plus optional `reason` |
 
-Every administrative change to money, inventory, items, equipment, player
-restriction or configuration writes an `audit_log` row in the same transaction
-(`administratorId`, `adminUsername`, `action`, `targetType`, `targetId`,
-`metadata`, `reason`, `createdAt`). Game error codes in §9 also apply here:
+Every administrative change to money, inventory, items, equipment, mines,
+player restriction or configuration writes an `audit_log` row in the same
+transaction (`administratorId`, `adminUsername`, `action`, `targetType`,
+`targetId`, `metadata`, `reason`, `createdAt`). Cited mine actions are
+`MINE_CREATE`, `MINE_UPDATE` and `MINE_DISABLE`. Game error codes in §9 also apply here:
 `ITEM_EXISTS`, `INSUFFICIENT_FUNDS`, `INSUFFICIENT_ITEMS`, `INVENTORY_FULL`,
 `ALREADY_OWNED`, `COOLDOWN_ACTIVE`, `DISCORD_UNAVAILABLE`.
 
@@ -561,7 +571,7 @@ other caller and validate all input with shared zod schemas.
 | --- | --- | --- | --- |
 | POST | `/bot/players/start` | `{ discordId, username?, displayName? }` | find or create the global account; returns `{ profile, created }` |
 | GET | `/bot/players/:discordId` | — | player profile; banned players get `ACCOUNT_BANNED` |
-| POST | `/bot/players/:discordId/mine` | — | one mining operation |
+| POST | `/bot/players/:discordId/mine` | — | one mining operation in the default active mine; returns `MiningResult` (`mineId`, `mineName`, `items`, `quantity`, `failedSwings`, XP/level and cooldown fields). A swing on ore harder than the equipped pickaxe power fails and adds nothing |
 | POST | `/bot/players/:discordId/explore` | — | one exploration: makes 10 weighted rolls on active items whose `obtainedFrom` includes `EXPLORATION`, uses the `EXPLORATION` cooldown, returns `ExplorationResult` |
 | GET | `/bot/players/:discordId/manufacturing` | — | `ManufacturingStatusView`: recipe list with item names and the player's job, if one exists |
 | POST | `/bot/players/:discordId/manufacturing/start` | `{ recipeId, quantity? }` | consume the total input and start one job for `quantity` batches; `ManufacturingStatusView` |

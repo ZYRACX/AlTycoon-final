@@ -2,7 +2,6 @@ import { Injectable } from "@nestjs/common";
 import type { GameConfig, Prisma } from "@prisma/client";
 import {
   DEFAULT_EXPLORATION_WEIGHTS,
-  DEFAULT_MINING_WEIGHTS,
   DEFAULT_SYSTEM_ITEM_WEIGHT,
   EXPLORATION_WEIGHTS_KEY,
   GAME_SETTING_DEFAULTS,
@@ -15,26 +14,23 @@ import {
   MANUFACTURING_QUANTITY_MAX,
   MANUFACTURING_RECIPES_MAX,
   MAX_MINING_WEIGHTS,
-  MINING_WEIGHTS_KEY,
   type EconomyConfigUpdateInput,
   type ExplorationConfigUpdateInput,
   type GameSettingsView,
   type ItemSource,
   type ManufacturingRecipeInput,
-  type MiningConfigUpdateInput,
-  type MiningConfigView,
   type SettingsUpdateInput,
 } from "@tycoon/shared";
 import { AppError } from "../../../common/errors/app-error";
 import { PrismaService } from "../../../prisma/prisma.service";
 import { AuditService } from "../audit.service";
 import type { AdminActor } from "../game.types";
+import { MineService } from "../mines/mine.service";
 
 const CACHE_TTL_MS = 30_000;
 
 type ConfigSet = {
   settings: GameSettingsView;
-  weights: Record<string, number>;
   explorationWeights: Record<string, number>;
   manufacturing: ManufacturingRecipeInput[];
 };
@@ -49,7 +45,7 @@ function asBoolean(value: unknown, fallback: boolean): boolean {
 
 function asWeights(
   value: unknown,
-  fallback: Record<string, number> = DEFAULT_MINING_WEIGHTS,
+  fallback: Record<string, number> = DEFAULT_EXPLORATION_WEIGHTS,
 ): Record<string, number> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return { ...fallback };
@@ -63,11 +59,14 @@ function asWeights(
   return out;
 }
 
-const SOURCE_WEIGHT_CONFIG: Record<
-  ItemSource,
-  { key: string; fallback: Record<string, number> }
+const SOURCE_WEIGHT_CONFIG: Partial<
+  Record<
+    ItemSource,
+    { key: string; fallback: Record<string, number> }
+  >
 > = {
-  MINING: { key: MINING_WEIGHTS_KEY, fallback: DEFAULT_MINING_WEIGHTS },
+  // MINING is stored as ore deposits on a mine. Only exploration keeps a weight
+  // list in game_config. See docs/mining-system.md.
   EXPLORATION: { key: EXPLORATION_WEIGHTS_KEY, fallback: DEFAULT_EXPLORATION_WEIGHTS },
 };
 
@@ -136,14 +135,16 @@ export class GameConfigService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly mines: MineService,
   ) {}
 
   invalidate(): void {
     this.cache = null;
   }
 
-  // Reads all editable settings and the mining weights. Falls back to the
-  // shared defaults for any key that has no row yet.
+  // Reads all editable settings, exploration weights and manufacturing
+  // recipes. Falls back to the shared defaults for any key that has no row yet.
+  // Mine deposits live in the mine tables and are not part of this cache.
   async load(force = false): Promise<ConfigSet> {
     if (!force && this.cache && Date.now() - this.cache.at < CACHE_TTL_MS) {
       return this.cache.value;
@@ -154,7 +155,6 @@ export class GameConfigService {
         key: {
           in: [
             ...Object.values(GAME_SETTING_KEYS),
-            MINING_WEIGHTS_KEY,
             EXPLORATION_WEIGHTS_KEY,
             MANUFACTURING_CONFIG_KEY,
           ],
@@ -190,24 +190,28 @@ export class GameConfigService {
         GAME_SETTING_DEFAULTS.shopEnabled,
       ),
     };
-    const weights = asWeights(byKey.get(MINING_WEIGHTS_KEY));
     const explorationWeights = asWeights(
       byKey.get(EXPLORATION_WEIGHTS_KEY),
       DEFAULT_EXPLORATION_WEIGHTS,
     );
     const manufacturing = asRecipeList(byKey.get(MANUFACTURING_CONFIG_KEY));
 
-    const value: ConfigSet = { settings, weights, explorationWeights, manufacturing };
+    const value: ConfigSet = { settings, explorationWeights, manufacturing };
     this.cache = { at: Date.now(), value };
     return value;
   }
 
+  // Mining cooldown and XP live on the default mine. The settings view shows
+  // the mine values so the settings page and the mining page stay in sync.
   async getSettings(): Promise<GameSettingsView> {
-    return (await this.load()).settings;
-  }
-
-  async getWeights(): Promise<Record<string, number>> {
-    return (await this.load()).weights;
+    const settings = (await this.load()).settings;
+    const mine = await this.mines.defaultMine().catch(() => null);
+    if (!mine) return settings;
+    return {
+      ...settings,
+      miningCooldownSeconds: mine.cooldownSeconds,
+      miningXp: mine.xpPerRoll,
+    };
   }
 
   async getExplorationWeights(): Promise<Record<string, number>> {
@@ -281,36 +285,21 @@ export class GameConfigService {
       entries.push({ key: GAME_SETTING_KEYS.shopEnabled, value: input.shopEnabled });
     }
     if (entries.length === 0) return this.getSettings();
-    await this.write(entries, actor, input.reason);
+    await this.write(entries, actor, input.reason, undefined, async (tx) => {
+      if (input.miningCooldownSeconds === undefined && input.miningXp === undefined) return;
+      const mine = await this.mines.defaultMine(tx);
+      if (!mine) return;
+      await tx.mine.update({
+        where: { id: mine.id },
+        data: {
+          ...(input.miningCooldownSeconds !== undefined
+            ? { cooldownSeconds: input.miningCooldownSeconds }
+            : {}),
+          ...(input.miningXp !== undefined ? { xpPerRoll: input.miningXp } : {}),
+        },
+      });
+    });
     return this.getSettings();
-  }
-
-  async updateMiningConfig(
-    input: MiningConfigUpdateInput,
-    actor: AdminActor,
-    items: MiningConfigView["items"],
-  ): Promise<MiningConfigView> {
-    const entries: { key: string; value: unknown }[] = [];
-    if (input.cooldownSeconds !== undefined) {
-      entries.push({
-        key: GAME_SETTING_KEYS.miningCooldownSeconds,
-        value: input.cooldownSeconds,
-      });
-    }
-    if (input.miningXp !== undefined) {
-      entries.push({ key: GAME_SETTING_KEYS.miningXp, value: input.miningXp });
-    }
-    if (input.weights !== undefined) {
-      entries.push({ key: MINING_WEIGHTS_KEY, value: input.weights });
-    }
-    if (entries.length > 0) {
-      await this.write(entries, actor, input.reason, undefined, async (tx) => {
-        if (input.weights !== undefined) {
-          await this.applySystemWeightsToItemsTx(tx, "MINING", input.weights);
-        }
-      });
-    }
-    return this.getMiningConfig(items);
   }
 
   async updateEconomyConfig(
@@ -351,7 +340,7 @@ export class GameConfigService {
     return this.getExplorationWeights();
   }
 
-  // Keeps Item.obtainedFrom in sync when a system saves its weight list.
+  // Keeps Item.obtainedFrom in sync when exploration saves its weight list.
   private async applySystemWeightsToItemsTx(
     tx: Prisma.TransactionClient,
     source: ItemSource,
@@ -369,8 +358,9 @@ export class GameConfigService {
     }
   }
 
-  // Keeps the system weight lists in sync when an item's obtainedFrom changes.
-  // Adds a default weight for a new system and removes the weight for a removed one.
+  // Keeps the system lists in sync when an item's obtainedFrom changes.
+  // Mining adds or removes a deposit on the default mine. Exploration adds or
+  // removes a weight in game_config.
   async syncItemSourcesTx(
     tx: Prisma.TransactionClient,
     itemId: string,
@@ -381,7 +371,13 @@ export class GameConfigService {
       const had = before.includes(source);
       const has = after.includes(source);
       if (had === has) continue;
-      const { key, fallback } = SOURCE_WEIGHT_CONFIG[source];
+      if (source === "MINING") {
+        await this.mines.syncItemMiningDepositTx(tx, itemId, has);
+        continue;
+      }
+      const weightConfig = SOURCE_WEIGHT_CONFIG[source];
+      if (!weightConfig) continue;
+      const { key, fallback } = weightConfig;
       const row = await tx.gameConfig.findUnique({ where: { key } });
       const next: Record<string, number> = { ...asWeights(row?.value, fallback) };
       if (has) {
@@ -423,15 +419,4 @@ export class GameConfigService {
     return this.getManufacturingRecipes();
   }
 
-  async getMiningConfig(
-    items: MiningConfigView["items"] = [],
-  ): Promise<MiningConfigView> {
-    const { settings, weights } = await this.load();
-    return {
-      cooldownSeconds: settings.miningCooldownSeconds,
-      miningXp: settings.miningXp,
-      weights,
-      items,
-    };
-  }
 }

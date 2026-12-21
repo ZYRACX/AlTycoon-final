@@ -329,8 +329,12 @@ export type PlayerActivitySummary = {
 };
 
 export type MiningResult = {
+  mineId: string;
+  mineName: string;
   items: Array<{ item: ItemView; quantity: number }>;
   quantity: number;
+  // Swings that hit an ore harder than the equipped pickaxe can break.
+  failedSwings: number;
   xpGained: number;
   xp: number;
   level: number;
@@ -471,10 +475,39 @@ export type SystemConfigItem = {
   obtainedFrom: ItemSource[];
 };
 
+// One ore deposit in a mine. `hardness` is the minimum pickaxe power needed to
+// break it. A successful swing gives between `yieldMin` and `yieldMax` units.
+export type MineDepositView = {
+  itemId: string;
+  itemName: string;
+  emojiName: string;
+  weight: number;
+  hardness: number;
+  yieldMin: number;
+  yieldMax: number;
+};
+
+// One mine. Today there is one active mine; the type and the table support more.
+export type MineView = {
+  id: string;
+  name: string;
+  description: string;
+  depth: number;
+  cooldownSeconds: number;
+  xpPerRoll: number;
+  isActive: boolean;
+  sortOrder: number;
+  deposits: MineDepositView[];
+};
+
 export type MiningConfigView = {
+  mineId: string;
+  mineName: string;
+  depth: number;
   cooldownSeconds: number;
   miningXp: number;
   weights: Record<string, number>;
+  deposits: MineDepositView[];
   items: SystemConfigItem[];
 };
 
